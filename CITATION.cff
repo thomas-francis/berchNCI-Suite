@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use BerchNCI Suite in your research, please cite it using the metadata below."
+title: "BerchNCI Suite: Web-Based Analysis Platform for Non-Covalent Interactions"
+version: 2.0.0
+date-released: 2026-12-15
+license: MIT
+repository-code: "https://github.com/thomas-francis/BerchNCI-Suite"
+url: "https://berchnci.thertlab.org"
+authors:
+  - family-names: "Thomas"
+    given-names: "Francis"
+    affiliation: "Department of Chemistry, St. Dominic's College, Kanjirapally, Kerala, India"
+  - family-names: "Thomas"
+    given-names: "Renjith"
+    affiliation: "Centre for Theoretical and Computational Chemistry (CTCC), Department of Chemistry, St. Berchmans College, Changanassery, Kerala, India"
+keywords:
+  - computational chemistry
+  - non-covalent interactions
+  - QTAIM
+  - NBO
+  - Local Energy Decomposition
+  - Gaussian
+  - ORCA
+  - Multiwfn
