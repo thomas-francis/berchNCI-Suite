@@ -1,0 +1,238 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div style="max-width: 1100px; margin: 0 auto; padding-top: 5px;">
+    <!-- Centered Header -->
+    <div style="text-align: center; margin-bottom: 25px; padding: 0 10px;">
+        <h2 style="color: #1e3a8a; font-size: clamp(1.4rem, 4vw, 1.75rem); font-weight: 800; margin-bottom: 4px;">
+            📈 Core Valence Bifurcation (CVB) Index
+        </h2>
+        <p style="color: #64748b; font-size: clamp(0.85rem, 2vw, 0.92rem); margin: 0;">
+            Automate Multiwfn to calculate CVB metrics directly from .wfn/.wfx files.
+        </p>
+    </div>
+
+    <!-- Dynamic Alerts Area (Updated via AJAX without clearing uploaded files) -->
+    <div id="cvb-alerts-area">
+        <!-- Error Messages Flash Area -->
+        {% with messages = get_flashed_messages() %}
+          {% if messages %}
+            <div style="background-color: #fee2e2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                <ul style="margin: 0; padding-left: 20px;">
+                {% for message in messages %}
+                  <li>{{ message }}</li>
+                {% endfor %}
+                </ul>
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        <!-- Warnings -->
+        {% if result and result.warnings %}
+            <div style="background-color: #fef3c7; border: 1px solid #fde68a; color: #92400e; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                <strong>⚠️ Warnings:</strong>
+                <ul style="margin: 4px 0 0 0; padding-left: 20px;">
+                    {% for w in result.warnings %}
+                        <li>{{ w }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- Upload Form -->
+    <form id="cvbForm" method="POST" enctype="multipart/form-data" style="background: #ffffff; padding: clamp(15px, 3vw, 25px); border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);">
+        
+        <div id="dynamic-file-rows">
+            <!-- Row 1 -->
+            <div class="file-row" style="margin-bottom: 18px; padding: clamp(14px, 2.5vw, 20px); border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;">
+                <h3 style="margin-top: 0; margin-bottom: 15px; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                    <span class="sys-badge" style="background: #1e3a8a; color: white; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.75rem;">1</span>
+                    <span class="sys-title">System 1</span>
+                </h3>
+
+                <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">
+                    <div style="flex: 1; min-width: min(100%, 250px);">
+                        <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Upload Wavefunction File (.wfn, .wfx):</label>
+                        <input type="file" name="w_file[]" accept=".wfn,.wfx" required style="font-size: 0.88rem; color: #475569; width: 100%; box-sizing: border-box;">
+                    </div>
+                    
+                    <div style="flex: 1.5; min-width: min(100%, 260px);">
+                        <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Target Atoms (Donor, Hydrogen, Acceptor):</label>
+                        <input type="text" name="w_atoms[]" placeholder="e.g. 1, 3, 4" required style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; box-sizing: border-box;">
+                        <small style="color: #64748b; font-size: 0.78rem; display: block; margin-top: 4px;">(Comma-separated atom indices — uploaded files stay loaded after running)</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <button type="button" onclick="addFileRow()" style="margin-top: 5px; margin-bottom: 20px; padding: 7px 14px; cursor: pointer; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #1e3a8a; font-weight: 600; font-size: 0.82rem; transition: background 0.2s;">
+            ➕ Add Another File
+        </button>
+        <br>
+        <button type="submit" id="runCvbBtn" style="background-color: #1e3a8a; color: white; padding: 10px 22px; border: none; font-size: 0.9rem; font-weight: 600; border-radius: 8px; cursor: pointer; transition: background 0.2s; width: 100%; max-width: 260px;">
+            Run Multiwfn &amp; Extract CVB
+        </button>
+    </form>
+
+    <!-- Dynamic Results Area (Updated via AJAX without clearing uploaded files) -->
+    <div id="cvb-results-area">
+        {% if result %}
+            <hr style="margin: 35px 0; border: none; border-top: 1px solid #e2e8f0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
+                <h3 style="color: #1e3a8a; font-size: 1.25rem; font-weight: 800; margin: 0;">CVB Analysis Results</h3>
+                {% if result.excel_b64 %}
+                <a href="data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,{{ result.excel_b64 }}" download="CVB_Results.xlsx" style="background-color: #059669; color: white; padding: 8px 16px; font-weight: 600; font-size: 0.85rem; text-decoration: none; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);">
+                    📥 Download CVB Report (.xlsx)
+                </a>
+                {% endif %}
+            </div>
+
+            <!-- On-Screen CVB Data Table -->
+            {% if result.table_data %}
+            <div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; -webkit-overflow-scrolling: touch; margin-bottom: 20px;">
+                <table border="0" cellpadding="10" cellspacing="0" style="width: 100%; border-collapse: collapse; text-align: center; white-space: nowrap; font-size: 0.85rem;">
+                    <thead>
+                        <tr style="background-color: #1e3a8a; color: white; font-weight: 600;">
+                            <th style="padding: 10px 14px; text-align: left;">System</th>
+                            <th style="padding: 10px 14px;">ELF(C-V,D)</th>
+                            <th style="padding: 10px 14px;">ELF(C-V,A)</th>
+                            <th style="padding: 10px 14px;">ELF(DH-A)</th>
+                            <th style="padding: 10px 14px;">CVB index</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in result.table_data %}
+                        <tr style="border-bottom: 1px solid #f1f5f9;">
+                            <td style="text-align: left; padding-left: 14px; font-weight: 600; color: #1e293b;">{{ row['System'] }}</td>
+                            <td>
+                                {% if row.get('ELF(C-V,D)') is not none %}{{ "%.4f"|format(row['ELF(C-V,D)']) }}{% else %}<span style="color: #94a3b8;">N/A</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if row.get('ELF(C-V,A)') is not none %}{{ "%.4f"|format(row['ELF(C-V,A)']) }}{% else %}<span style="color: #94a3b8;">N/A</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if row.get('ELF(DH-A)') is not none %}{{ "%.4f"|format(row['ELF(DH-A)']) }}{% else %}<span style="color: #94a3b8;">N/A</span>{% endif %}
+                            </td>
+                            <td style="font-weight: 700; color: #1e3a8a; background-color: #f8fafc; padding-right: 14px;">
+                                {% if row.get('CVB index') is not none %}{{ "%.4f"|format(row['CVB index']) }}{% else %}<span style="color: #94a3b8;">N/A</span>{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            {% if result.image_b64 %}
+            <div style="text-align: center; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: clamp(12px, 2.5vw, 20px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);">
+                <p style="font-weight: 600; color: #334155; margin-top: 0; margin-bottom: 12px; font-size: 0.95rem;">📊 Multiwfn Generated CVB Plot</p>
+                <img src="data:image/png;base64,{{ result.image_b64 }}" alt="Multiwfn CVB Analysis Plot" style="max-width: 100%; height: auto; border-radius: 8px; border: 1px solid #cbd5e1;">
+            </div>
+            {% endif %}
+        {% endif %}
+    </div>
+</div>
+
+<!-- JavaScript for Dynamic Rows & AJAX Submission -->
+<script>
+    function renumberCvbRows() {
+        const rows = document.querySelectorAll('#dynamic-file-rows .file-row');
+        rows.forEach((row, index) => {
+            const num = index + 1;
+            const badge = row.querySelector('.sys-badge');
+            const title = row.querySelector('.sys-title');
+            if (badge) badge.textContent = num;
+            if (title) title.textContent = `System ${num}`;
+        });
+    }
+
+    function addFileRow() {
+        const container = document.getElementById('dynamic-file-rows');
+        const nextNum = container.querySelectorAll('.file-row').length + 1;
+        const newRow = document.createElement('div');
+        newRow.className = 'file-row';
+        newRow.style = 'margin-bottom: 18px; padding: clamp(14px, 2.5vw, 20px); border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;';
+        
+        newRow.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h3 style="margin: 0; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                    <span class="sys-badge" style="background: #1e3a8a; color: white; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.75rem;">${nextNum}</span>
+                    <span class="sys-title">System ${nextNum}</span>
+                </h3>
+                <button type="button" onclick="removeFileRow(this)" style="padding: 3px 9px; font-size: 0.76rem; background: #fee2e2; border: 1px solid #fecaca; border-radius: 5px; color: #991b1b; font-weight: 600; cursor: pointer;">
+                    ✕ Remove
+                </button>
+            </div>
+            <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">
+                <div style="flex: 1; min-width: min(100%, 250px);">
+                    <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Upload Wavefunction File (.wfn, .wfx):</label>
+                    <input type="file" name="w_file[]" accept=".wfn,.wfx" required style="font-size: 0.88rem; color: #475569; width: 100%; box-sizing: border-box;">
+                </div>
+                <div style="flex: 1.5; min-width: min(100%, 260px);">
+                    <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Target Atoms (Donor, Hydrogen, Acceptor):</label>
+                    <input type="text" name="w_atoms[]" placeholder="e.g. 1, 3, 4" required style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; box-sizing: border-box;">
+                    <small style="color: #64748b; font-size: 0.78rem; display: block; margin-top: 4px;">(Comma-separated atom indices)</small>
+                </div>
+            </div>
+        `;
+        container.appendChild(newRow);
+    }
+
+    function removeFileRow(btn) {
+        btn.closest('.file-row').remove();
+        renumberCvbRows();
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const form = document.getElementById('cvbForm');
+        const submitBtn = document.getElementById('runCvbBtn');
+
+        // Submit via AJAX so the page never reloads and uploaded .wfn/.wfx files stay intact
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const origText = submitBtn.textContent;
+            submitBtn.disabled = true;
+            submitBtn.textContent = '⏳ Running Multiwfn...';
+
+            try {
+                const formData = new FormData(form);
+                const response = await fetch(form.action || window.location.href, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Server returned status ${response.status}`);
+                }
+
+                const htmlText = await response.text();
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(htmlText, 'text/html');
+
+                const newAlerts = doc.getElementById('cvb-alerts-area');
+                const newResults = doc.getElementById('cvb-results-area');
+
+                if (newAlerts) {
+                    document.getElementById('cvb-alerts-area').innerHTML = newAlerts.innerHTML;
+                }
+                if (newResults) {
+                    document.getElementById('cvb-results-area').innerHTML = newResults.innerHTML;
+                    if (newResults.innerHTML.trim() !== '') {
+                        document.getElementById('cvb-results-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                }
+            } catch (err) {
+                document.getElementById('cvb-alerts-area').innerHTML = `
+                    <div style="background-color: #fee2e2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                        <strong>Error:</strong> Failed to run Multiwfn CVB analysis (${err.message}).
+                    </div>`;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = origText;
+            }
+        });
+    });
+</script>
+{% endblock %}

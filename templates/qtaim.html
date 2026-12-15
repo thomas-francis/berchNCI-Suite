@@ -1,0 +1,533 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<!-- ExcelJS for client-side styled .xlsx generation (Times New Roman 12pt, rich-text headers, merged cells, borders) -->
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+
+<div style="max-width: 1100px; margin: 0 auto; padding-top: 5px;">
+    <!-- Centered Header -->
+    <div style="text-align: center; margin-bottom: 25px; padding: 0 10px;">
+        <h2 style="color: #1e3a8a; font-size: clamp(1.4rem, 4vw, 1.75rem); font-weight: 800; margin-bottom: 4px;">
+            ⭕ QTAIM Properties Tabulator
+        </h2>
+        <p style="color: #64748b; font-size: clamp(0.85rem, 2vw, 0.92rem); margin: 0;">
+            Parse Multiwfn CPprop.txt files to extract density properties at Bond Critical Points — processed locally in your browser.
+        </p>
+    </div>
+
+    <!-- Dynamic Alerts Area -->
+    <div id="qtaim-alerts-area"></div>
+
+    <!-- Upload Form -->
+    <form id="qtaimForm" style="background: #ffffff; padding: clamp(15px, 3vw, 25px); border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);">
+
+        <!-- Global Parameter Selection -->
+        <div style="margin-bottom: 20px; padding: 15px; border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;">
+            <h3 style="margin-top: 0; margin-bottom: 12px; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                ⚙️ Select Target Properties
+            </h3>
+            <p style="font-size: 0.82rem; color: #64748b; margin-top: 0; margin-bottom: 12px;">
+                Check the properties you want extracted. Binding Energy is automatically calculated if Density is selected using the equation: <strong>B.E. = -223.08 &times; &rho;(r) + 0.7423</strong> (kcal/mol).
+            </p>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px;">
+                <!-- Standard (Default Checked) -->
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="density" checked> ρ(r) (Density)
+                </label>
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="laplacian" checked> ∇²ρ (Laplacian)
+                </label>
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="v_r" checked> V(r) (Potential)
+                </label>
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="g_r" checked> G(r) (Kinetic)
+                </label>
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="h_r" checked> H(r) (Energy Dens.)
+                </label>
+
+                <!-- Advanced -->
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="elf"> ELF
+                </label>
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="lol"> LOL
+                </label>
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="entropy"> Entropy
+                </label>
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="alie"> ALIE
+                </label>
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="esp_nuc"> ESP (Nuclear)
+                </label>
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="ellipticity"> Ellipticity (ε)
+                </label>
+                <label style="font-size: 0.85rem; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <input type="checkbox" class="q-param-cb" name="q_params[]" value="eta"> η index
+                </label>
+            </div>
+        </div>
+
+        <!-- Dynamic File Inputs -->
+        <div id="dynamic-qtaim-files">
+            <div class="qtaim-row" style="margin-bottom: 15px; padding: 15px; border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;">
+                <h3 style="margin-top: 0; margin-bottom: 15px; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                    <span class="sys-badge" style="background: #1e3a8a; color: white; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.75rem;">1</span>
+                    <span class="sys-title">System 1</span>
+                </h3>
+
+                <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">
+                    <div style="flex: 1; min-width: min(100%, 250px);">
+                        <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Upload CPprop.txt File:</label>
+                        <input type="file" class="q-file-input" name="q_file[]" accept=".txt" required style="font-size: 0.88rem; color: #475569; width: 100%; box-sizing: border-box;">
+                    </div>
+
+                    <div style="flex: 1.5; min-width: min(100%, 280px);">
+                        <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Target Critical Points:</label>
+                        <input type="text" class="q-cp-input" name="q_cp[]" placeholder="e.g. 15, 23" required style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; box-sizing: border-box;">
+                        <small style="color: #64748b; font-size: 0.78rem; display: block; margin-top: 4px;">(Comma-separated numbers — files stay on your device and are parsed locally)</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <button type="button" onclick="addQtaimRow()" style="margin-top: 5px; margin-bottom: 20px; padding: 7px 14px; cursor: pointer; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #1e3a8a; font-weight: 600; font-size: 0.82rem; transition: background 0.2s;">
+            ➕ Add Another File
+        </button>
+        <br>
+        <button type="submit" id="parseQtaimBtn" style="background-color: #1e3a8a; color: white; padding: 10px 22px; border: none; font-size: 0.9rem; font-weight: 600; border-radius: 8px; cursor: pointer; transition: background 0.2s; width: 100%; max-width: 250px;">
+            Parse QTAIM Data
+        </button>
+    </form>
+
+    <!-- Dynamic Results Area -->
+    <div id="qtaim-results-area"></div>
+</div>
+
+<!-- Client-Side Processing: Multiwfn CPprop.txt Parser & ExcelJS Export -->
+<script>
+    const QTAIM_PROPERTIES = {
+        density:     { search: "Density of all electrons:",                 header: "ρ(r)" },
+        laplacian:   { search: "Laplacian of electron density:",            header: "∇²ρ" },
+        v_r:         { search: "Potential energy density V(r):",            header: "V(r_bcp)" },
+        g_r:         { search: "Lagrangian kinetic energy G(r):",           header: "G(rcp)" },
+        h_r:         { search: "Energy density E(r) or H(r):",              header: "H(r)" },
+        elf:         { search: "Electron localization function (ELF):",     header: "ELF" },
+        lol:         { search: "Localized orbital locator (LOL):",          header: "LOL" },
+        entropy:     { search: "Local information entropy:",                header: "Entropy" },
+        alie:        { search: "Average local ionization energy (ALIE):",   header: "ALIE" },
+        esp_nuc:     { search: "ESP from nuclear charges:",                 header: "ESP (Nuc)" },
+        ellipticity: { search: "Ellipticity of electron density:",          header: "Ellipticity (ε)" },
+        eta:         { search: "eta index:",                                header: "η index" }
+    };
+
+    let latestQtaimResult = null;
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function stripExtension(filename) {
+        const idx = filename.lastIndexOf('.');
+        return idx > 0 ? filename.slice(0, idx) : filename;
+    }
+
+    function renumberQtaimRows() {
+        const rows = document.querySelectorAll('#dynamic-qtaim-files .qtaim-row');
+        rows.forEach((row, index) => {
+            const num = index + 1;
+            const badge = row.querySelector('.sys-badge');
+            const title = row.querySelector('.sys-title');
+            if (badge) badge.textContent = num;
+            if (title) title.textContent = `System ${num}`;
+        });
+    }
+
+    function addQtaimRow() {
+        const container = document.getElementById('dynamic-qtaim-files');
+        const nextNum = container.querySelectorAll('.qtaim-row').length + 1;
+        const newRow = document.createElement('div');
+        newRow.className = 'qtaim-row';
+        newRow.style = 'margin-bottom: 15px; padding: 15px; border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;';
+
+        newRow.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h3 style="margin: 0; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                    <span class="sys-badge" style="background: #1e3a8a; color: white; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.75rem;">${nextNum}</span>
+                    <span class="sys-title">System ${nextNum}</span>
+                </h3>
+                <button type="button" onclick="removeQtaimRow(this)" style="padding: 3px 9px; font-size: 0.76rem; background: #fee2e2; border: 1px solid #fecaca; border-radius: 5px; color: #991b1b; font-weight: 600; cursor: pointer;">
+                    ✕ Remove
+                </button>
+            </div>
+            <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start;">
+                <div style="flex: 1; min-width: min(100%, 250px);">
+                    <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Upload CPprop.txt File:</label>
+                    <input type="file" class="q-file-input" name="q_file[]" accept=".txt" required style="font-size: 0.88rem; color: #475569; width: 100%; box-sizing: border-box;">
+                </div>
+                <div style="flex: 1.5; min-width: min(100%, 280px);">
+                    <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Target Critical Points:</label>
+                    <input type="text" class="q-cp-input" name="q_cp[]" placeholder="e.g. 15, 23" required style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; box-sizing: border-box;">
+                    <small style="color: #64748b; font-size: 0.78rem; display: block; margin-top: 4px;">(Comma-separated numbers)</small>
+                </div>
+            </div>
+        `;
+        container.appendChild(newRow);
+    }
+
+    function removeQtaimRow(btn) {
+        btn.closest('.qtaim-row').remove();
+        renumberQtaimRows();
+    }
+
+    function renderAlerts(errors, warnings) {
+        const alertsArea = document.getElementById('qtaim-alerts-area');
+        let html = '';
+
+        if (errors.length > 0) {
+            html += `
+                <div style="background-color: #fee2e2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <ul style="margin: 0; padding-left: 20px;">
+                        ${errors.map(e => `<li>${escapeHtml(e)}</li>`).join('')}
+                    </ul>
+                </div>`;
+        }
+
+        if (warnings.length > 0) {
+            html += `
+                <div style="background-color: #fef3c7; border: 1px solid #fde68a; color: #92400e; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <strong>⚠️ Warnings:</strong>
+                    <ul style="margin: 4px 0 0 0; padding-left: 20px;">
+                        ${warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}
+                    </ul>
+                </div>`;
+        }
+
+        alertsArea.innerHTML = html;
+    }
+
+    async function runClientQtaimAnalysis() {
+        const resultsArea = document.getElementById('qtaim-results-area');
+        const warnings = [];
+        const allExtractedData = [];
+
+        let selectedParams = Array.from(document.querySelectorAll('.q-param-cb:checked'))
+            .map(cb => cb.value)
+            .filter(key => key in QTAIM_PROPERTIES);
+
+        // Failsafe: default to the standard 5 if nothing is checked
+        if (selectedParams.length === 0) {
+            selectedParams = ["density", "laplacian", "v_r", "g_r", "h_r"];
+        }
+
+        const rows = document.querySelectorAll('#dynamic-qtaim-files .qtaim-row');
+
+        for (const row of rows) {
+            const file = row.querySelector('.q-file-input')?.files[0] || null;
+            const cpStr = row.querySelector('.q-cp-input')?.value || '';
+            if (!file) continue;
+
+            const targetCps = new Set(
+                cpStr.split(',')
+                    .map(x => x.trim())
+                    .filter(x => /^\d+$/.test(x))
+                    .map(x => parseInt(x, 10))
+            );
+
+            if (targetCps.size === 0) continue;
+
+            const basename = stripExtension(file.name);
+            let systemName = basename
+                .replace(/^[cC][pP][pP][rR][oO][pP]/, '')
+                .replace(/[\d,\s]+$/, '')
+                .trim();
+            if (!systemName) systemName = basename;
+
+            const extractedData = [];
+            let currentCp = null;
+            let cpData = null;
+
+            try {
+                const text = await file.text();
+                const lines = text.split(/\r?\n/);
+
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i];
+
+                    if (line.includes("----------------   CP") || (line.includes("----------------") && line.includes("CP"))) {
+                        if (currentCp !== null && targetCps.has(currentCp) && cpData) {
+                            extractedData.push(cpData);
+                        }
+                        const match = line.match(/CP\s+(\d+)/);
+                        if (match) {
+                            currentCp = parseInt(match[1], 10);
+                            cpData = { System: systemName, "CP Number": currentCp };
+                        } else {
+                            currentCp = null;
+                            cpData = null;
+                        }
+                        continue;
+                    }
+
+                    if (currentCp !== null && targetCps.has(currentCp) && cpData) {
+                        const strippedLine = line.trimStart();
+                        for (const key of selectedParams) {
+                            const term = QTAIM_PROPERTIES[key].search;
+                            if (strippedLine.startsWith(term)) {
+                                const idx = line.indexOf(term);
+                                const rawVal = line.slice(idx + term.length).trim();
+                                const parsed = parseFloat(rawVal);
+                                cpData[key] = Number.isNaN(parsed) ? null : parsed;
+                            }
+                        }
+                    }
+                }
+
+                if (currentCp !== null && targetCps.has(currentCp) && cpData) {
+                    extractedData.push(cpData);
+                }
+            } catch (err) {
+                warnings.push(`Error reading ${file.name}: ${err.message}`);
+                continue;
+            }
+
+            if (extractedData.length === 0) {
+                warnings.push(`Target Critical Points (${cpStr}) and their properties are not found in ${file.name}.`);
+            } else {
+                extractedData.forEach(d => {
+                    const density = d.density;
+                    d["Binding Energy"] = (density !== undefined && density !== null)
+                        ? (-223.08 * density) + 0.7423
+                        : null;
+                });
+
+                extractedData.sort((a, b) => a["CP Number"] - b["CP Number"]);
+                allExtractedData.push(...extractedData);
+            }
+        }
+
+        if (allExtractedData.length === 0) {
+            renderAlerts(['QTAIM extraction failed. Check warnings for missing data.'], warnings);
+            resultsArea.innerHTML = '';
+            latestQtaimResult = null;
+            return;
+        }
+
+        const webColumns = ["System", "CP Number"];
+        selectedParams.forEach(p => webColumns.push(QTAIM_PROPERTIES[p].header));
+        if (selectedParams.includes("density")) {
+            webColumns.push("B. E (kcal/Mol)");
+        }
+
+        latestQtaimResult = {
+            selectedParams,
+            columns: webColumns,
+            rawData: allExtractedData
+        };
+
+        renderAlerts([], warnings);
+        renderResultsTable(latestQtaimResult);
+    }
+
+    function renderResultsTable(result) {
+        const resultsArea = document.getElementById('qtaim-results-area');
+        const { selectedParams, columns, rawData } = result;
+        const hasDensity = selectedParams.includes("density");
+
+        const headerCells = columns.map((col, i) =>
+            `<th style="padding: 10px 14px; ${i === 0 ? 'text-align: left; padding-left: 14px;' : ''}">${escapeHtml(col)}</th>`
+        ).join('');
+
+        const bodyRows = rawData.map(row => {
+            let cells = `<td style="text-align: left; padding-left: 14px;">${escapeHtml(row.System)}</td>`;
+            cells += `<td>${row["CP Number"]}</td>`;
+
+            selectedParams.forEach(param => {
+                const val = row[param];
+                cells += `<td>${(val !== undefined && val !== null) ? val.toFixed(4) : 'N/A'}</td>`;
+            });
+
+            if (hasDensity) {
+                const be = row["Binding Energy"];
+                cells += `<td style="padding-right: 14px; font-weight: bold;">${(be !== undefined && be !== null) ? be.toFixed(2) : 'N/A'}</td>`;
+            }
+
+            return `<tr style="border-bottom: 1px solid #f1f5f9;">${cells}</tr>`;
+        }).join('');
+
+        resultsArea.innerHTML = `
+            <hr style="margin: 35px 0; border: none; border-top: 1px solid #e2e8f0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
+                <h3 style="color: #1e3a8a; font-size: 1.25rem; font-weight: 800; margin: 0;">Summary: Extracted Properties</h3>
+                <button type="button" onclick="downloadQtaimExcel()" style="background-color: #059669; color: white; border: none; padding: 8px 16px; font-weight: 600; font-size: 0.85rem; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);">
+                    📥 Download QTAIM Report (.xlsx)
+                </button>
+            </div>
+            <div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; -webkit-overflow-scrolling: touch;">
+                <table border="0" cellpadding="10" cellspacing="0" style="width: 100%; border-collapse: collapse; text-align: center; white-space: nowrap; font-size: 0.85rem;">
+                    <thead>
+                        <tr style="background-color: #1e3a8a; color: white; font-weight: 600;">${headerCells}</tr>
+                    </thead>
+                    <tbody>${bodyRows}</tbody>
+                </table>
+            </div>`;
+
+        resultsArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+// --- CLIENT-SIDE EXCEL GENERATION (Times New Roman 12pt, Row Height 20, Rich Headers, Vertically Merged Systems) ---
+    async function downloadQtaimExcel() {
+        if (!latestQtaimResult) return;
+        const { selectedParams, rawData } = latestQtaimResult;
+        const hasDensity = selectedParams.includes("density");
+
+        const workbook = new ExcelJS.Workbook();
+        const ws = workbook.addWorksheet('QTAIM Data', {
+            views: [{}]
+        });
+
+        const thinBorder = {
+            top: { style: 'thin' },
+            left: { style: 'thin' },
+            bottom: { style: 'thin' },
+            right: { style: 'thin' }
+        };
+
+        const boldFont = { name: 'Times New Roman', size: 12, bold: true };
+        const regularFont = { name: 'Times New Roman', size: 12 };
+        const supFont = { name: 'Times New Roman', size: 12, bold: true, vertAlign: 'superscript' };
+        const subFont = { name: 'Times New Roman', size: 12, bold: true, vertAlign: 'subscript' };
+
+        // Configure column widths
+        const cols = [
+            { key: 'system', width: 22 },
+            { key: 'cp', width: 8 }
+        ];
+        selectedParams.forEach(p => cols.push({ key: p, width: 14 }));
+        if (hasDensity) cols.push({ key: 'be', width: 18 });
+        ws.columns = cols;
+
+        // Build Row 1 headers (with rich superscript/subscript for Laplacian & V(r_bcp))
+        const headerRow = ws.getRow(1);
+        headerRow.height = 20;
+        headerRow.getCell(1).value = "System";
+        headerRow.getCell(2).value = "CP";
+
+        let colIdx = 3;
+        selectedParams.forEach(param => {
+            const cell = headerRow.getCell(colIdx);
+            if (param === "laplacian") {
+                cell.value = { richText: [{ font: boldFont, text: "∇" }, { font: supFont, text: "2" }, { font: boldFont, text: "ρ" }] };
+            } else if (param === "v_r") {
+                cell.value = { richText: [{ font: boldFont, text: "V(r" }, { font: subFont, text: "bcp" }, { font: boldFont, text: ")" }] };
+            } else {
+                cell.value = QTAIM_PROPERTIES[param].header;
+            }
+            colIdx++;
+        });
+
+        if (hasDensity) {
+            headerRow.getCell(colIdx).value = "B. E (kcal/Mol)";
+        }
+
+        headerRow.eachCell({ includeEmpty: true }, cell => {
+            if (typeof cell.value === 'string') cell.font = boldFont;
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = thinBorder;
+        });
+
+        // Write data rows
+        rawData.forEach(d => {
+            const rowValues = [d.System, d["CP Number"]];
+            selectedParams.forEach(param => {
+                const v = d[param];
+                rowValues.push((v !== undefined && v !== null) ? Number(v) : 'N/A');
+            });
+            if (hasDensity) {
+                const be = d["Binding Energy"];
+                rowValues.push((be !== undefined && be !== null) ? Number(be) : 'N/A');
+            }
+
+            const row = ws.addRow(rowValues);
+            row.height = 20;
+            row.eachCell({ includeEmpty: true }, (cell, colNum) => {
+                const isBeCol = hasDensity && colNum === rowValues.length;
+                cell.font = isBeCol ? boldFont : regularFont;
+                cell.alignment = { horizontal: colNum === 1 ? 'left' : 'center', vertical: 'middle' };
+                cell.border = thinBorder;
+
+                if (colNum >= 3 && typeof cell.value === 'number') {
+                    cell.numFmt = isBeCol ? '0.00' : '0.0000';
+                }
+            });
+        });
+
+        // Vertically merge consecutive System cells in Column A (ExcelJS uses 1-based rows; data starts at row 2)
+        if (rawData.length > 0) {
+            let startRow = 2;
+            let currentSys = rawData[0].System;
+
+            for (let i = 1; i < rawData.length; i++) {
+                const excelRowNum = i + 2;
+                if (rawData[i].System !== currentSys) {
+                    if (excelRowNum - 1 > startRow) {
+                        ws.mergeCells(startRow, 1, excelRowNum - 1, 1);
+                    }
+                    startRow = excelRowNum;
+                    currentSys = rawData[i].System;
+                }
+            }
+            const lastExcelRow = rawData.length + 1;
+            if (lastExcelRow > startRow) {
+                ws.mergeCells(startRow, 1, lastExcelRow, 1);
+            }
+        }
+
+        // Apply 20 pt to every row across the sheet after merges
+        ws.eachRow(r => { r.height = 20; });
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'QTAIM_Results.xlsx';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+        const form = document.getElementById('qtaimForm');
+        const submitBtn = document.getElementById('parseQtaimBtn');
+
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const origText = submitBtn.textContent;
+            submitBtn.disabled = true;
+            submitBtn.textContent = '⏳ Running Locally...';
+
+            try {
+                await runClientQtaimAnalysis();
+            } catch (err) {
+                renderAlerts([`Failed to parse QTAIM data (${err.message}).`], []);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = origText;
+            }
+        });
+    });
+</script>
+{% endblock %}

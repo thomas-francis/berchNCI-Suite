@@ -1,0 +1,970 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<!-- Client-side TIFF Encoder, ZIP Bundler, and Styled Excel (.xlsx) Generator -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+
+<div style="max-width: 1200px; margin: 0 auto; padding-top: 5px;">
+    <!-- Centered Header -->
+    <div style="text-align: center; margin-bottom: 25px; padding: 0 10px;">
+        <h2 style="color: #1e3a8a; font-size: clamp(1.4rem, 4vw, 1.75rem); font-weight: 800; margin-bottom: 4px;">
+            📸 High-Res Labeled Molecule Exporter
+        </h2>
+        <p style="color: #64748b; font-size: clamp(0.85rem, 2vw, 0.92rem); margin: 0;">
+            Upload Gaussian (.log/.out), ORCA (.out), or .xyz files—or search molecules by name—customize styling &amp; zoom, inspect PubChem computed &amp; experimental properties, and batch export TIFF, PNG, JPEG, WebP, or Excel reports directly in your browser.
+        </p>
+    </div>
+
+    <!-- Control Panel -->
+    <div style="background: #ffffff; padding: clamp(15px, 3vw, 22px); border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02); margin-bottom: 25px;">
+        
+        <!-- Row 1: Upload Files + Search by Name (Side-by-Side) -->
+        <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #e2e8f0;">
+            <!-- Original Upload Option -->
+            <div style="flex: 1.3; min-width: min(100%, 280px);">
+                <label style="font-size: 0.85rem; font-weight: 700; color: #1e3a8a; display: block; margin-bottom: 6px;">
+                    1. Select Gaussian (.log/.out), ORCA (.out), or .xyz Files:
+                </label>
+                <input type="file" id="logFilesInput" accept=".log,.out,.xyz" multiple
+                       style="width: 100%; padding: 8px; border: 1px dashed #94a3b8; border-radius: 8px; background: #f8fafc; font-size: 0.85rem; box-sizing: border-box; cursor: pointer;">
+            </div>
+
+            <!-- PubChem 3D Batch Search Option -->
+            <div style="flex: 1.2; min-width: min(100%, 280px);">
+                <label for="molSearchInput" style="font-size: 0.85rem; font-weight: 700; color: #1e3a8a; display: block; margin-bottom: 6px;">
+                    🔍 Or Search Molecule(s) by Name (PubChem 3D):
+                </label>
+                <div style="display: flex; gap: 8px;">
+                    <input type="text" id="molSearchInput" placeholder="e.g. caffeine, aspirin, ethanol (comma-separated for batch)"
+                           onkeydown="if(event.key === 'Enter'){ event.preventDefault(); searchMoleculeByName(); }"
+                           style="flex: 1; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem; box-sizing: border-box;">
+                    <button type="button" id="molSearchBtn" onclick="searchMoleculeByName()"
+                            style="background-color: #1e3a8a; color: white; padding: 9px 16px; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; white-space: nowrap;">
+                        Load 3D
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 1.5: PubChem Property Selector Tab (Auto-shown after Load 3D) -->
+        <div id="pubchemPropPanel" style="display: none; margin-bottom: 16px; padding: 12px 14px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0;">
+                <span style="font-size: 0.86rem; font-weight: 700; color: #1e3a8a;">🧪 Select PubChem Properties to Display &amp; Export</span>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" onclick="setPropertyPreset('all')" style="padding: 4px 10px; font-size: 0.76rem; background: #e0e7ff; border: 1px solid #c7d2fe; border-radius: 5px; color: #1e3a8a; font-weight: 600; cursor: pointer;">Select All</button>
+                    <button type="button" onclick="setPropertyPreset('default')" style="padding: 4px 10px; font-size: 0.76rem; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 5px; color: #334155; font-weight: 600; cursor: pointer;">Default Set</button>
+                    <button type="button" onclick="setPropertyPreset('none')" style="padding: 4px 10px; font-size: 0.76rem; background: #fee2e2; border: 1px solid #fecaca; border-radius: 5px; color: #991b1b; font-weight: 600; cursor: pointer;">Clear All</button>
+                </div>
+            </div>
+            <div id="pubchemPropCheckboxes" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px; font-size: 0.82rem; color: #334155;">
+                <!-- Populated dynamically from PUBCHEM_PROPERTIES -->
+            </div>
+        </div>
+
+        <!-- Row 2: Output Settings -->
+        <div style="display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 16px;">
+            <div style="flex: 1; min-width: 135px;">
+                <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 6px;">Image Format:</label>
+                <select id="exportFormat" onchange="updateFormatLabels()" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; background: #fff; font-weight: 600; color: #1e3a8a;">
+                    <option value="tiff" selected>TIFF (.tiff)</option>
+                    <option value="png">PNG (.png)</option>
+                    <option value="jpg">JPEG (.jpg)</option>
+                    <option value="webp">WebP (.webp)</option>
+                </select>
+            </div>
+
+            <div style="flex: 1.2; min-width: 165px;">
+                <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 6px;">Export Resolution (4:3):</label>
+                <select id="exportResolution" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; background: #fff;">
+                    <option value="1200x900">1200 × 900 (Standard)</option>
+                    <option value="2000x1500" selected>2000 × 1500 (High / 300 DPI)</option>
+                    <option value="3000x2250">3000 × 2250 (Ultra High)</option>
+                </select>
+            </div>
+
+            <div style="flex: 1.1; min-width: 155px;">
+                <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 6px;">Atom Labels:</label>
+                <select id="labelStyle" onchange="refreshAllStyles()" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; background: #fff;">
+                    <option value="sym_idx" selected>Symbol + Number (O1)</option>
+                    <option value="idx">Number Only (1)</option>
+                    <option value="sym">Symbol Only (O)</option>
+                    <option value="none">No Labels</option>
+                </select>
+            </div>
+
+            <div style="flex: 0.9; min-width: 135px;">
+                <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 6px;">Canvas Background:</label>
+                <select id="bgStyle" onchange="refreshAllBackgrounds()" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; background: #fff;">
+                    <option value="white" selected>White</option>
+                    <option value="transparent">Transparent</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Row 3: GaussView-Style Appearance Controls -->
+        <div style="display: flex; gap: 18px; flex-wrap: wrap; align-items: center; padding: 14px; background: #fafbfc; border: 1px solid #e2e8f0; border-radius: 8px;">
+            
+            <!-- Font Size -->
+            <div style="flex: 1; min-width: 140px;">
+                <label style="font-size: 0.8rem; font-weight: 600; color: #334155; display: flex; justify-content: space-between; margin-bottom: 4px;">
+                    <span>Label Font Size:</span>
+                    <span id="fontSizeVal" style="color: #1e3a8a;">13px</span>
+                </label>
+                <input type="range" id="labelFontSize" min="8" max="24" step="1" value="13" oninput="document.getElementById('fontSizeVal').textContent = this.value + 'px'; refreshAllStyles();" style="width: 100%; cursor: pointer;">
+            </div>
+
+            <!-- Bond Thickness -->
+            <div style="flex: 1; min-width: 140px;">
+                <label style="font-size: 0.8rem; font-weight: 600; color: #334155; display: flex; justify-content: space-between; margin-bottom: 4px;">
+                    <span>Bond Thickness:</span>
+                    <span id="bondRadiusVal" style="color: #1e3a8a;">0.14</span>
+                </label>
+                <input type="range" id="bondRadius" min="0.05" max="0.28" step="0.01" value="0.14" oninput="document.getElementById('bondRadiusVal').textContent = this.value; refreshAllStyles();" style="width: 100%; cursor: pointer;">
+            </div>
+
+            <!-- Sphere Thickness -->
+            <div style="flex: 1; min-width: 140px;">
+                <label style="font-size: 0.8rem; font-weight: 600; color: #334155; display: flex; justify-content: space-between; margin-bottom: 4px;">
+                    <span>Atom Sphere Size:</span>
+                    <span id="sphereScaleVal" style="color: #1e3a8a;">0.28</span>
+                </label>
+                <input type="range" id="sphereScale" min="0.10" max="0.50" step="0.02" value="0.28" oninput="document.getElementById('sphereScaleVal').textContent = this.value; refreshAllStyles();" style="width: 100%; cursor: pointer;">
+            </div>
+
+            <!-- Label Text Color -->
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <label for="labelTextColor" style="font-size: 0.8rem; font-weight: 600; color: #334155;">Label Color:</label>
+                <input type="color" id="labelTextColor" value="#000000" oninput="refreshAllStyles()" style="width: 34px; height: 28px; border: 1px solid #cbd5e1; border-radius: 4px; cursor: pointer; padding: 1px;">
+            </div>
+
+            <!-- Optional Label Background -->
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <label style="font-size: 0.8rem; font-weight: 600; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 5px;">
+                    <input type="checkbox" id="showLabelBg" onchange="refreshAllStyles()"> Label BG:
+                </label>
+                <input type="color" id="labelBgColor" value="#1e3a8a" oninput="refreshAllStyles()" style="width: 34px; height: 28px; border: 1px solid #cbd5e1; border-radius: 4px; cursor: pointer; padding: 1px;">
+            </div>
+        </div>
+
+        <!-- Batch Action Bar -->
+        <div id="batchActionBar" style="display: none; margin-top: 16px; padding-top: 14px; border-top: 1px solid #e2e8f0; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <span id="fileCountStatus" style="font-size: 0.88rem; font-weight: 600; color: #334155;">0 molecules loaded</span>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button type="button" onclick="clearAllMolecules()" style="padding: 8px 14px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #475569; font-weight: 600; font-size: 0.84rem; cursor: pointer;">
+                    Clear All
+                </button>
+                <button type="button" id="consolidatedExcelBtn" onclick="exportConsolidatedExcel()" style="display: none; background-color: #0284c7; color: white; padding: 9px 16px; border: none; border-radius: 6px; font-weight: 600; font-size: 0.86rem; cursor: pointer; box-shadow: 0 2px 4px rgba(2, 132, 199, 0.2);">
+                    📊 Download All Properties (.xlsx)
+                </button>
+                <button type="button" id="batchDownloadBtn" onclick="exportAllAsZip()" style="background-color: #059669; color: white; padding: 9px 18px; border: none; border-radius: 6px; font-weight: 600; font-size: 0.88rem; cursor: pointer; box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);">
+                    📥 Download All as TIFF (.zip)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Responsive Molecule Grid -->
+    <div id="moleculesGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px;"></div>
+</div>
+
+<script>
+    const ATOMIC_SYMBOLS = {
+        1:'H', 2:'He', 3:'Li', 4:'Be', 5:'B', 6:'C', 7:'N', 8:'O', 9:'F', 10:'Ne',
+        11:'Na', 12:'Mg', 13:'Al', 14:'Si', 15:'P', 16:'S', 17:'Cl', 18:'Ar', 19:'K', 20:'Ca',
+        21:'Sc', 22:'Ti', 23:'V', 24:'Cr', 25:'Mn', 26:'Fe', 27:'Co', 28:'Ni', 29:'Cu', 30:'Zn',
+        31:'Ga', 32:'Ge', 33:'As', 34:'Se', 35:'Br', 36:'Kr', 37:'Rb', 38:'Sr', 39:'Y', 40:'Zr',
+        41:'Nb', 42:'Mo', 43:'Tc', 44:'Ru', 45:'Rh', 46:'Pd', 47:'Ag', 48:'Cd', 49:'In', 50:'Sn',
+        51:'Sb', 52:'Te', 53:'I', 54:'Xe', 55:'Cs', 56:'Ba', 78:'Pt', 79:'Au', 80:'Hg', 82:'Pb'
+    };
+
+    const PUBCHEM_PROPERTIES = [
+        // Computed properties (PUG-REST)
+        { key: 'MolecularFormula', label: 'Molecular Formula',        defaultOn: true,  source: 'pug_rest' },
+        { key: 'MolecularWeight',  label: 'Molecular Weight (g/mol)', defaultOn: true,  source: 'pug_rest' },
+        { key: 'IUPACName',        label: 'IUPAC Name',               defaultOn: true,  source: 'pug_rest' },
+        { key: 'XLogP',            label: 'XLogP',                    defaultOn: true,  source: 'pug_rest' },
+        { key: 'TPSA',             label: 'TPSA (Å²)',                defaultOn: true,  source: 'pug_rest' },
+        { key: 'CanonicalSMILES',  label: 'Canonical SMILES',         defaultOn: true,  source: 'pug_rest' },
+        { key: 'ExactMass',        label: 'Exact Mass',               defaultOn: false, source: 'pug_rest' },
+        { key: 'Charge',           label: 'Formal Charge',            defaultOn: false, source: 'pug_rest' },
+        { key: 'Volume3D',         label: '3D Volume (Å³)',           defaultOn: false, source: 'pug_rest' },
+
+        // Experimental properties (PUG-View)
+        { key: 'BoilingPoint',     label: 'Boiling Point',            defaultOn: true,  source: 'pug_view', heading: 'Boiling Point' },
+        { key: 'MeltingPoint',     label: 'Melting Point',            defaultOn: true,  source: 'pug_view', heading: 'Melting Point' },
+        { key: 'FlashPoint',       label: 'Flash Point',              defaultOn: true,  source: 'pug_view', heading: 'Flash Point' },
+        { key: 'Solubility',       label: 'Solubility',               defaultOn: true,  source: 'pug_view', heading: 'Solubility' },
+        { key: 'Density',          label: 'Density',                  defaultOn: true,  source: 'pug_view', heading: 'Density' },
+        { key: 'pKa25C',           label: 'pKa (25 °C)',              defaultOn: true,  source: 'pug_view', heading: 'Dissociation Constants' }
+    ];
+
+    let loadedMolecules = [];
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    // Initialize PubChem Property Checkboxes
+    document.addEventListener('DOMContentLoaded', function() {
+        const box = document.getElementById('pubchemPropCheckboxes');
+        box.innerHTML = PUBCHEM_PROPERTIES.map(p => `
+            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 3px 4px;">
+                <input type="checkbox" class="pubchem-prop-cb" value="${p.key}" ${p.defaultOn ? 'checked' : ''} onchange="refreshAllPropertyPanels()">
+                <span>${escapeHtml(p.label)}</span>
+            </label>
+        `).join('');
+    });
+
+    function setPropertyPreset(mode) {
+        document.querySelectorAll('.pubchem-prop-cb').forEach(cb => {
+            if (mode === 'all') cb.checked = true;
+            else if (mode === 'none') cb.checked = false;
+            else {
+                const def = PUBCHEM_PROPERTIES.find(p => p.key === cb.value);
+                cb.checked = def ? def.defaultOn : false;
+            }
+        });
+        refreshAllPropertyPanels();
+    }
+
+    function getSelectedProperties() {
+        const checkedKeys = new Set(
+            Array.from(document.querySelectorAll('.pubchem-prop-cb:checked')).map(cb => cb.value)
+        );
+        return PUBCHEM_PROPERTIES.filter(p => checkedKeys.has(p.key));
+    }
+
+    function renderPropertyTableHTML(props) {
+        if (!props) return '';
+        const selected = getSelectedProperties();
+        if (selected.length === 0) {
+            return `<div style="font-size: 0.78rem; color: #64748b; padding: 6px 0;">No properties selected. Check items above to display.</div>`;
+        }
+
+        const rows = selected.map(p => {
+            let val = props[p.key];
+            if ((val === undefined || val === null) && p.key === 'CanonicalSMILES') {
+                val = props['ConnectivitySMILES'] ?? props['SMILES'];
+            }
+            const displayVal = (val !== undefined && val !== null && val !== '') ? val : 'N/A';
+            return `
+                <tr style="border-bottom: 1px solid #f1f5f9;">
+                    <td style="padding: 4px 6px; font-weight: 600; color: #334155; white-space: nowrap; vertical-align: top;">${escapeHtml(p.label)}</td>
+                    <td style="padding: 4px 6px; color: #0f172a; word-break: break-word;">${escapeHtml(displayVal)}</td>
+                </tr>
+            `;
+        }).join('');
+
+        return `
+            <div style="max-height: 185px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px; background: #fafbfc; margin-bottom: 10px;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 0.78rem; text-align: left;">
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        `;
+    }
+
+    function refreshAllPropertyPanels() {
+        loadedMolecules.forEach(mol => {
+            if (mol.pubchemProps) {
+                const panel = document.getElementById(`props_${mol.id}`);
+                if (panel) panel.innerHTML = renderPropertyTableHTML(mol.pubchemProps);
+            }
+        });
+    }
+
+    document.getElementById('logFilesInput').addEventListener('change', function(e) {
+        const files = Array.from(e.target.files);
+        if (files.length === 0) return;
+
+        files.forEach(file => {
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                const coords = parseGaussianCoords(evt.target.result, file.name);
+                if (coords.length > 0) {
+                    const baseName = file.name.replace(/\.[^/.]+$/, "");
+                    addMoleculeCard(baseName, coords, null);
+                } else {
+                    alert(`No valid geometry coordinates found in ${file.name}`);
+                }
+            };
+            reader.readAsText(file);
+        });
+        e.target.value = '';
+    });
+
+    function parseSDFCoords(sdfText) {
+        const lines = sdfText.split(/\r?\n/);
+        if (lines.length < 4) return [];
+
+        const numAtoms = parseInt(lines[3].slice(0, 3).trim(), 10);
+        if (isNaN(numAtoms) || numAtoms <= 0) return [];
+
+        const coords = [];
+        for (let i = 4; i < 4 + numAtoms && i < lines.length; i++) {
+            const line = lines[i];
+            const x = parseFloat(line.slice(0, 10).trim());
+            const y = parseFloat(line.slice(10, 20).trim());
+            const z = parseFloat(line.slice(20, 30).trim());
+            const sym = line.slice(31, 34).trim();
+            if (!isNaN(x) && !isNaN(y) && !isNaN(z) && sym) {
+                coords.push({ idx: String(coords.length + 1), sym, x, y, z });
+            }
+        }
+        return coords;
+    }
+
+    function extractExperimentalProps(pugViewJson) {
+        const result = {};
+        const expProps = PUBCHEM_PROPERTIES.filter(p => p.source === 'pug_view');
+
+        // Recursively search PUG-View sections by TOCHeading
+        function findSection(sections, targetHeading) {
+            if (!Array.isArray(sections)) return null;
+            for (const sec of sections) {
+                if (sec.TOCHeading && sec.TOCHeading.toLowerCase() === targetHeading.toLowerCase()) {
+                    return sec;
+                }
+                if (sec.Section) {
+                    const found = findSection(sec.Section, targetHeading);
+                    if (found) return found;
+                }
+            }
+            return null;
+        }
+
+        function readInfoText(infoItem) {
+            const val = infoItem && infoItem.Value;
+            if (!val) return null;
+            if (val.StringWithMarkup && val.StringWithMarkup.length > 0) {
+                return val.StringWithMarkup.map(s => s.String).filter(Boolean).join('; ');
+            }
+            if (val.Number && val.Number.length > 0) {
+                return val.Unit ? `${val.Number[0]} ${val.Unit}` : String(val.Number[0]);
+            }
+            return null;
+        }
+
+        const rootSections = pugViewJson?.Record?.Section || [];
+        for (const prop of expProps) {
+            const sec = findSection(rootSections, prop.heading);
+            if (!sec || !Array.isArray(sec.Information)) continue;
+
+            const values = sec.Information.map(readInfoText).filter(Boolean);
+            if (values.length === 0) continue;
+
+            if (prop.key === 'pKa25C') {
+                // Prefer an entry explicitly reporting 25 °C
+                const at25 = values.find(v => /25\s*°?\s*C/i.test(v));
+                result[prop.key] = at25 || values[0];
+            } else {
+                result[prop.key] = values[0];
+            }
+        }
+        return result;
+    }
+
+    async function searchMoleculeByName() {
+        const input = document.getElementById('molSearchInput');
+        const btn = document.getElementById('molSearchBtn');
+        const rawInput = input.value.trim();
+        if (!rawInput) return;
+
+        // Split comma-separated names and remove blanks
+        const names = rawInput.split(',').map(n => n.trim()).filter(Boolean);
+        if (names.length === 0) return;
+
+        const origText = btn.textContent;
+        btn.disabled = true;
+
+        const pugRestKeys = PUBCHEM_PROPERTIES.filter(p => p.source === 'pug_rest').map(p => p.key).join(',');
+        const failed = [];
+
+        try {
+            for (let i = 0; i < names.length; i++) {
+                const name = names[i];
+                btn.textContent = names.length > 1
+                    ? `⏳ Loading ${i + 1} / ${names.length}...`
+                    : '⏳ Searching...';
+
+                try {
+                    const encoded = encodeURIComponent(name);
+                    const [sdfRes3D, propRes] = await Promise.all([
+                        fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encoded}/SDF?record_type=3d`),
+                        fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encoded}/property/${pugRestKeys}/JSON`)
+                    ]);
+
+                    let sdfRes = sdfRes3D;
+                    if (!sdfRes.ok) {
+                        sdfRes = await fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encoded}/SDF`);
+                    }
+                    if (!sdfRes.ok) {
+                        failed.push(name);
+                        continue;
+                    }
+
+                    const sdfText = await sdfRes.text();
+                    const coords = parseSDFCoords(sdfText);
+                    if (coords.length === 0) {
+                        failed.push(name);
+                        continue;
+                    }
+
+                    let pubchemProps = null;
+                    if (propRes.ok) {
+                        const propJson = await propRes.json();
+                        if (propJson.PropertyTable && propJson.PropertyTable.Properties && propJson.PropertyTable.Properties.length > 0) {
+                            pubchemProps = propJson.PropertyTable.Properties[0];
+
+                            // Fetch experimental properties (BP, MP, FP, Solubility, Density, pKa) using CID
+                            if (pubchemProps.CID) {
+                                try {
+                                    const viewRes = await fetch(
+                                        `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${pubchemProps.CID}/JSON?heading=Experimental+Properties`
+                                    );
+                                    if (viewRes.ok) {
+                                        const viewJson = await viewRes.json();
+                                        Object.assign(pubchemProps, extractExperimentalProps(viewJson));
+                                    }
+                                } catch (_) {
+                                    // Keep computed properties even if experimental record is unavailable
+                                }
+                            }
+                        }
+                    }
+
+                    addMoleculeCard(name.replace(/\s+/g, '_'), coords, pubchemProps);
+                } catch (err) {
+                    failed.push(name);
+                }
+
+                // Pause slightly to stay within PubChem's 5 req/sec rate limit
+                if (i < names.length - 1) {
+                    await new Promise(r => setTimeout(r, 350));
+                }
+            }
+
+            if (failed.length > 0) {
+                alert(`Could not load from PubChem: ${failed.join(', ')}`);
+                input.value = failed.join(', ');
+            } else {
+                input.value = '';
+            }
+        } finally {
+            btn.disabled = false;
+            btn.textContent = origText;
+        }
+    }
+
+    function parseGaussianCoords(content, filename = "") {
+        const lines = content.split(/\r?\n/);
+        let coords = [];
+
+        // 1. Standard .xyz file
+        if (filename.toLowerCase().endsWith('.xyz') || /^\s*\d+\s*$/.test(lines[0])) {
+            const numAtoms = parseInt(lines[0].trim(), 10);
+            if (!isNaN(numAtoms) && numAtoms > 0) {
+                let idx = 1;
+                for (let i = 2; i < lines.length && coords.length < numAtoms; i++) {
+                    const parts = lines[i].trim().split(/\s+/);
+                    if (parts.length >= 4) {
+                        const x = parseFloat(parts[1]);
+                        const y = parseFloat(parts[2]);
+                        const z = parseFloat(parts[3]);
+                        if (!isNaN(x) && !isNaN(y) && !isNaN(z)) {
+                            const sym = /^\d+$/.test(parts[0])
+                                ? (ATOMIC_SYMBOLS[parseInt(parts[0], 10)] || 'X')
+                                : parts[0];
+                            coords.push({ idx: String(idx++), sym, x, y, z });
+                        }
+                    }
+                }
+                if (coords.length > 0) return coords;
+            }
+        }
+
+        // 2. Gaussian .log / .out
+        for (let i = lines.length - 1; i >= 0; i--) {
+            if (lines[i].includes("Standard orientation:") || lines[i].includes("Input orientation:")) {
+                for (let j = i + 5; j < lines.length; j++) {
+                    if (lines[j].includes("---------------------------------------------------------------------")) break;
+                    const parts = lines[j].trim().split(/\s+/);
+                    if (parts.length === 6) {
+                        const atomNum = parseInt(parts[1], 10);
+                        coords.push({
+                            idx: parts[0],
+                            sym: ATOMIC_SYMBOLS[atomNum] || 'X',
+                            x: parseFloat(parts[3]),
+                            y: parseFloat(parts[4]),
+                            z: parseFloat(parts[5])
+                        });
+                    }
+                }
+                if (coords.length > 0) return coords;
+            }
+        }
+
+        // 3. ORCA .out
+        for (let i = lines.length - 1; i >= 0; i--) {
+            if (lines[i].includes("CARTESIAN COORDINATES (ANGSTROEM)")) {
+                let idx = 1;
+                for (let j = i + 2; j < lines.length; j++) {
+                    const line = lines[j].trim();
+                    if (line === "" || line.startsWith("---")) break;
+                    const parts = line.split(/\s+/);
+                    if (parts.length >= 4) {
+                        const x = parseFloat(parts[1]);
+                        const y = parseFloat(parts[2]);
+                        const z = parseFloat(parts[3]);
+                        if (!isNaN(x) && !isNaN(y) && !isNaN(z)) {
+                            coords.push({ idx: String(idx++), sym: parts[0], x, y, z });
+                        }
+                    }
+                }
+                if (coords.length > 0) return coords;
+            }
+        }
+
+        return coords;
+    }
+
+    function buildXYZ(coords) {
+        let xyz = `${coords.length}\n\n`;
+        coords.forEach(c => { xyz += `${c.sym} ${c.x} ${c.y} ${c.z}\n`; });
+        return xyz;
+    }
+
+    function getSelectedFormat() {
+        return document.getElementById('exportFormat').value;
+    }
+
+    function updateFormatLabels() {
+        const fmt = getSelectedFormat();
+        const fmtUpper = fmt.toUpperCase();
+        const batchBtn = document.getElementById('batchDownloadBtn');
+        if (batchBtn && !batchBtn.disabled) {
+            batchBtn.textContent = `📥 Download All as ${fmtUpper} (.zip)`;
+        }
+        loadedMolecules.forEach(mol => {
+            const btn = document.getElementById(`btn_${mol.id}`);
+            if (btn && !btn.disabled) {
+                btn.textContent = `📥 Download ${mol.baseName}.${fmt}`;
+            }
+        });
+    }
+
+    function getCurrentSettings() {
+        return {
+            bondRadius: parseFloat(document.getElementById('bondRadius').value),
+            sphereScale: parseFloat(document.getElementById('sphereScale').value),
+            labelStyle: document.getElementById('labelStyle').value,
+            fontSize: parseInt(document.getElementById('labelFontSize').value, 10),
+            textColor: document.getElementById('labelTextColor').value,
+            showBg: document.getElementById('showLabelBg').checked,
+            bgColor: document.getElementById('labelBgColor').value,
+            canvasBg: document.getElementById('bgStyle').value
+        };
+    }
+
+    function applyStyleAndLabels(viewer, coords, scaleMultiplier = 1) {
+        const s = getCurrentSettings();
+
+        viewer.setStyle({}, {
+            stick: { radius: s.bondRadius },
+            sphere: { scale: s.sphereScale }
+        });
+
+        viewer.removeAllLabels();
+        if (s.labelStyle !== 'none') {
+            const finalFontSize = Math.max(8, Math.round(s.fontSize * scaleMultiplier));
+            coords.forEach(c => {
+                let text = `${c.sym}${c.idx}`;
+                if (s.labelStyle === 'idx') text = `${c.idx}`;
+                else if (s.labelStyle === 'sym') text = `${c.sym}`;
+
+                viewer.addLabel(text, {
+                    position: { x: c.x, y: c.y, z: c.z },
+                    font: "Arial",
+                    fontSize: finalFontSize,
+                    fontColor: s.textColor,
+                    showBackground: s.showBg,
+                    backgroundColor: s.bgColor,
+                    backgroundOpacity: s.showBg ? 0.85 : 0.0,
+                    alignment: "center",
+                    inFront: true
+                });
+            });
+        }
+    }
+
+    function addMoleculeCard(baseName, coords, pubchemProps = null) {
+        const id = 'mol_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const xyzStr = buildXYZ(coords);
+        const grid = document.getElementById('moleculesGrid');
+        const fmt = getSelectedFormat();
+        const safeName = escapeHtml(baseName);
+        const safeFmt = escapeHtml(fmt);
+
+        const propSectionHTML = pubchemProps ? `
+            <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <span style="font-size: 0.8rem; font-weight: 700; color: #1e3a8a;">🧪 PubChem Properties</span>
+                    <button type="button" onclick="exportSingleExcel('${id}')" style="padding: 4px 10px; font-size: 0.76rem; background: #0284c7; color: white; border: none; border-radius: 5px; font-weight: 600; cursor: pointer;">
+                        📊 Excel (.xlsx)
+                    </button>
+                </div>
+                <div id="props_${id}">${renderPropertyTableHTML(pubchemProps)}</div>
+            </div>
+        ` : '';
+
+        const card = document.createElement('div');
+        card.id = `card_${id}`;
+        card.style = 'background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.02);';
+        card.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px;">
+                <strong style="color: #1e3a8a; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${safeName}">${safeName}</strong>
+                <div style="display: flex; gap: 5px; flex-shrink: 0;">
+                    <button type="button" onclick="resetView('${id}')" style="padding: 3px 8px; font-size: 0.75rem; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; color: #334155; cursor: pointer;">Reset</button>
+                    <button type="button" onclick="removeMolecule('${id}')" title="Remove molecule" style="padding: 3px 7px; font-size: 0.75rem; background: #fee2e2; border: 1px solid #fecaca; border-radius: 4px; color: #991b1b; font-weight: 700; cursor: pointer;">✕</button>
+                </div>
+            </div>
+            <!-- 4:3 Aspect Ratio matches 1200x900, 2000x1500, and 3000x2250 exports 1:1 -->
+            <div id="viewer_${id}" style="width: 100%; aspect-ratio: 4 / 3; position: relative; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; overflow: hidden; margin-bottom: 12px;"></div>
+            <button type="button" id="btn_${id}" onclick="exportSingleImage('${id}')" style="width: 100%; background-color: #1e3a8a; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-size: 0.84rem; font-weight: 600; cursor: pointer;">
+                📥 Download ${safeName}.${safeFmt}
+            </button>
+            ${propSectionHTML}
+        `;
+        grid.appendChild(card);
+
+        const s = getCurrentSettings();
+        const container = document.getElementById(`viewer_${id}`);
+        const viewer = $3Dmol.createViewer(container, {
+            backgroundColor: 'white',
+            backgroundAlpha: s.canvasBg === 'transparent' ? 0 : 1
+        });
+
+        viewer.addModel(xyzStr, "xyz");
+        applyStyleAndLabels(viewer, coords, 1);
+        viewer.zoomTo();
+        viewer.render();
+
+        // Smooth wheel zoom
+        const canvas = container.querySelector('canvas');
+        if (canvas) {
+            canvas.addEventListener('wheel', function(event) {
+                event.preventDefault();
+                viewer.zoom(event.deltaY < 0 ? 1.05 : 0.95);
+                viewer.render();
+            }, { passive: false });
+        }
+
+        loadedMolecules.push({ id, baseName, xyzStr, coords, viewer, container, pubchemProps });
+        updateBatchBar();
+        updateFormatLabels();
+    }
+
+    function updateBatchBar() {
+        const bar = document.getElementById('batchActionBar');
+        const status = document.getElementById('fileCountStatus');
+        const excelBtn = document.getElementById('consolidatedExcelBtn');
+        const propPanel = document.getElementById('pubchemPropPanel');
+        const pubchemCount = loadedMolecules.filter(m => m.pubchemProps).length;
+
+        bar.style.display = loadedMolecules.length > 0 ? 'flex' : 'none';
+        status.textContent = `${loadedMolecules.length} molecule${loadedMolecules.length === 1 ? '' : 's'} ready for export`;
+        excelBtn.style.display = pubchemCount > 0 ? 'inline-block' : 'none';
+        if (propPanel) propPanel.style.display = pubchemCount > 0 ? 'block' : 'none';
+    }
+
+    function resetView(id) {
+        const mol = loadedMolecules.find(m => m.id === id);
+        if (mol) { mol.viewer.zoomTo(); mol.viewer.render(); }
+    }
+
+    function refreshAllStyles() {
+        loadedMolecules.forEach(mol => {
+            applyStyleAndLabels(mol.viewer, mol.coords, 1);
+            mol.viewer.render();
+        });
+    }
+
+    function refreshAllBackgrounds() {
+        const bg = document.getElementById('bgStyle').value;
+        loadedMolecules.forEach(mol => {
+            mol.viewer.setBackgroundColor('white', bg === 'transparent' ? 0 : 1);
+            mol.viewer.render();
+        });
+    }
+
+    function clearAllMolecules() {
+        loadedMolecules = [];
+        document.getElementById('moleculesGrid').innerHTML = '';
+        updateBatchBar();
+    }
+
+    function removeMolecule(id) {
+        loadedMolecules = loadedMolecules.filter(m => m.id !== id);
+        const card = document.getElementById(`card_${id}`);
+        if (card) card.remove();
+        updateBatchBar();
+    }
+
+// Apply Times New Roman 12pt, bold headers & molecule column, left-aligned Col 1 data, center/middle values, row height 20, borders, and auto-fit column widths
+    function applyExcelStyles(ws, isSingleMode = false) {
+        if (!ws['!ref']) return;
+        const range = XLSX.utils.decode_range(ws['!ref']);
+        const thinBorder = {
+            top:    { style: 'thin', color: { rgb: '000000' } },
+            bottom: { style: 'thin', color: { rgb: '000000' } },
+            left:   { style: 'thin', color: { rgb: '000000' } },
+            right:  { style: 'thin', color: { rgb: '000000' } }
+        };
+
+        ws['!rows'] = [];
+        const maxColLengths = [];
+
+        for (let R = range.s.r; R <= range.e.r; R++) {
+            ws['!rows'][R] = { hpt: 20 };
+
+            for (let C = range.s.c; C <= range.e.c; C++) {
+                const cellRef = XLSX.utils.encode_cell({ r: R, c: C });
+                const cell = ws[cellRef];
+                if (!cell || cell.v === undefined || cell.v === null || cell.v === '') continue;
+
+                const textLen = String(cell.v).length;
+                if (!maxColLengths[C] || textLen > maxColLengths[C]) {
+                    maxColLengths[C] = textLen;
+                }
+
+                const isHeaderRow = (R === 0);
+                // Bold heading row, Molecule column (col 0 in consolidated), and Molecule row (row 1 in single)
+                const isBold = isHeaderRow || (!isSingleMode && C === 0) || (isSingleMode && R === 1);
+                // Left-align data cells in Column 1 (Molecule column in consolidated; Property column in single)
+                const hAlign = (!isHeaderRow && C === 0) ? 'left' : 'center';
+
+                cell.s = {
+                    font: {
+                        name: 'Times New Roman',
+                        sz: 12,
+                        bold: isBold
+                    },
+                    alignment: {
+                        horizontal: hAlign,
+                        vertical: 'center',
+                        wrapText: true
+                    },
+                    border: thinBorder
+                };
+            }
+        }
+
+        // Auto-fit column widths to content length (scaled for Times New Roman 12pt)
+        ws['!cols'] = maxColLengths.map(len => ({
+            wch: Math.max(Math.ceil((len || 10) * 1.15) + 4, 14)
+        }));
+    }
+    // Build a row object for consolidated Excel export using currently checked properties
+    function buildExcelRow(mol, selectedProps) {
+        const row = { 'Molecule': mol.baseName.replace(/_/g, ' ').toUpperCase() };
+        if (mol.pubchemProps && mol.pubchemProps.CID) {
+            row['PubChem CID'] = mol.pubchemProps.CID;
+        }
+        selectedProps.forEach(p => {
+            let val = mol.pubchemProps ? mol.pubchemProps[p.key] : null;
+            if ((val === undefined || val === null) && p.key === 'CanonicalSMILES' && mol.pubchemProps) {
+                val = mol.pubchemProps['ConnectivitySMILES'] ?? mol.pubchemProps['SMILES'];
+            }
+            row[p.label] = (val !== undefined && val !== null && val !== '') ? val : 'N/A';
+        });
+        return row;
+    }
+
+    function exportSingleExcel(id) {
+        const mol = loadedMolecules.find(m => m.id === id);
+        if (!mol || !mol.pubchemProps) return;
+
+        const selected = getSelectedProperties();
+        if (selected.length === 0) {
+            alert('Please select at least one PubChem property to export.');
+            return;
+        }
+
+        const rows = [
+            { Property: 'Molecule', Value: mol.baseName.replace(/_/g, ' ').toUpperCase() },
+            ...(mol.pubchemProps.CID ? [{ Property: 'PubChem CID', Value: mol.pubchemProps.CID }] : []),
+            ...selected.map(p => {
+                let val = mol.pubchemProps[p.key];
+                if ((val === undefined || val === null) && p.key === 'CanonicalSMILES') {
+                    val = mol.pubchemProps['ConnectivitySMILES'] ?? mol.pubchemProps['SMILES'];
+                }
+                return { Property: p.label, Value: (val !== undefined && val !== null && val !== '') ? val : 'N/A' };
+            })
+        ];
+
+        const ws = XLSX.utils.json_to_sheet(rows);
+        applyExcelStyles(ws, true);
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Properties');
+        XLSX.writeFile(wb, `${mol.baseName}_Properties.xlsx`);
+    }
+
+    function exportConsolidatedExcel() {
+        const pubchemMols = loadedMolecules.filter(m => m.pubchemProps);
+        if (pubchemMols.length === 0) return;
+
+        const selected = getSelectedProperties();
+        if (selected.length === 0) {
+            alert('Please select at least one PubChem property to export.');
+            return;
+        }
+
+        const rows = pubchemMols.map(mol => buildExcelRow(mol, selected));
+        const ws = XLSX.utils.json_to_sheet(rows);
+        applyExcelStyles(ws, false);
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Consolidated Properties');
+        XLSX.writeFile(wb, 'CTCC_PubChem_Consolidated_Properties.xlsx');
+    }
+
+    // Renders exact WYSIWYG high-resolution frame and encodes to TIFF, PNG, JPEG, or WebP
+    async function renderHighResBlob(mol, format) {
+        const [width, height] = document.getElementById('exportResolution').value.split('x').map(Number);
+        const bg = document.getElementById('bgStyle').value;
+        const currentView = mol.viewer.getView();
+        const previewWidth = mol.container.clientWidth || 360;
+        const scaleRatio = width / previewWidth;
+
+        const useWhiteBg = (bg === 'white' || format === 'jpg');
+
+        const offscreenDiv = document.createElement('div');
+        offscreenDiv.style.cssText = `position: fixed; left: -99999px; top: -99999px; width: ${width}px; height: ${height}px;`;
+        document.body.appendChild(offscreenDiv);
+
+        try {
+            const hiResViewer = $3Dmol.createViewer(offscreenDiv, {
+                backgroundColor: 'white',
+                backgroundAlpha: useWhiteBg ? 1 : 0
+            });
+
+            hiResViewer.resize();
+            hiResViewer.addModel(mol.xyzStr, "xyz");
+            applyStyleAndLabels(hiResViewer, mol.coords, scaleRatio);
+
+            hiResViewer.setView(currentView);
+            hiResViewer.render();
+
+            const pngUri = hiResViewer.pngURI();
+
+            const img = await new Promise((resolve, reject) => {
+                const image = new Image();
+                image.onload = () => resolve(image);
+                image.onerror = reject;
+                image.src = pngUri;
+            });
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (useWhiteBg) {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, width, height);
+            }
+            ctx.drawImage(img, 0, 0, width, height);
+
+            if (format === 'tiff') {
+                const rgba = ctx.getImageData(0, 0, width, height).data;
+                const tiffBuffer = UTIF.encodeImage(new Uint8Array(rgba.buffer), width, height);
+                return new Blob([tiffBuffer], { type: 'image/tiff' });
+            }
+
+            const mimeMap = {
+                png: 'image/png',
+                jpg: 'image/jpeg',
+                webp: 'image/webp'
+            };
+            const mimeType = mimeMap[format] || 'image/png';
+            const quality = (format === 'jpg' || format === 'webp') ? 0.95 : undefined;
+
+            return await new Promise((resolve, reject) => {
+                canvas.toBlob(blob => {
+                    if (blob) resolve(blob);
+                    else reject(new Error(`Failed to encode ${format.toUpperCase()} image.`));
+                }, mimeType, quality);
+            });
+        } finally {
+            offscreenDiv.remove();
+        }
+    }
+
+    async function exportSingleImage(id) {
+        const mol = loadedMolecules.find(m => m.id === id);
+        if (!mol) return;
+
+        const fmt = getSelectedFormat();
+        const btn = document.getElementById(`btn_${id}`);
+        btn.disabled = true;
+        btn.textContent = `⏳ Rendering ${fmt.toUpperCase()}...`;
+
+        try {
+            const blob = await renderHighResBlob(mol, fmt);
+            triggerDownload(blob, `${mol.baseName}.${fmt}`);
+        } catch (err) {
+            alert(`Error generating ${fmt.toUpperCase()}: ` + err.message);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = `📥 Download ${mol.baseName}.${fmt}`;
+        }
+    }
+
+    async function exportAllAsZip() {
+        if (loadedMolecules.length === 0) return;
+
+        const fmt = getSelectedFormat();
+        const fmtUpper = fmt.toUpperCase();
+        const btn = document.getElementById('batchDownloadBtn');
+        btn.disabled = true;
+
+        try {
+            const zip = new JSZip();
+            for (let i = 0; i < loadedMolecules.length; i++) {
+                const mol = loadedMolecules[i];
+                btn.textContent = `⏳ Rendering ${i + 1} / ${loadedMolecules.length} (${fmtUpper})...`;
+                await new Promise(r => setTimeout(r, 30));
+                const blob = await renderHighResBlob(mol, fmt);
+                zip.file(`${mol.baseName}.${fmt}`, blob);
+            }
+
+            btn.textContent = `📦 Zipping ${fmtUpper}s...`;
+            const zipBlob = await zip.generateAsync({ type: 'blob' });
+            triggerDownload(zipBlob, `CTCC_Labeled_Molecules_${fmtUpper}.zip`);
+        } catch (err) {
+            alert('Batch export failed: ' + err.message);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = `📥 Download All as ${fmtUpper} (.zip)`;
+        }
+    }
+
+    function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    }
+</script>
+{% endblock %}

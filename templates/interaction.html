@@ -1,0 +1,580 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<!-- ExcelJS for client-side styled .xlsx generation (Times New Roman 12pt, borders, alignment, highlights) -->
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+
+<div style="max-width: 1100px; margin: 0 auto; padding-top: 5px;">
+    <!-- Centered Header -->
+    <div style="text-align: center; margin-bottom: 20px; padding: 0 10px;">
+        <h2 style="color: #1e3a8a; font-size: clamp(1.4rem, 4vw, 1.75rem); font-weight: 800; margin-bottom: 4px;">
+            🔬 Interaction Energy Extractor
+        </h2>
+        <p style="color: #64748b; font-size: clamp(0.85rem, 2vw, 0.92rem); margin: 0;">
+            Automated extraction and thermodynamic computation of ΔE from Gaussian and ORCA output files — processed locally in your browser.
+        </p>
+    </div>
+
+    <!-- Dynamic Alerts Area -->
+    <div id="interaction-alerts-area"></div>
+
+    <form id="interactionForm" style="background: #ffffff; padding: clamp(15px, 3vw, 25px); border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);">
+
+        <!-- Section 1: Monomer 1 -->
+        <div style="margin-bottom: 20px; padding: clamp(14px, 2.5vw, 20px); border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;">
+            <h3 style="margin-top: 0; margin-bottom: 15px; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                <span style="background: #1e3a8a; color: white; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.75rem;">1</span> Primary Reference System (Monomer 1)
+            </h3>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;">
+                <div style="flex: 1; min-width: min(100%, 260px);">
+                    <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Upload Monomer 1 File (Gaussian / ORCA: .log, .out):</label>
+                    <input type="file" id="m1_file_input" name="m1_file" accept=".log,.out" required style="font-size: 0.88rem; color: #475569; width: 100%; box-sizing: border-box;">
+                </div>
+
+                <div style="background: #ffffff; padding: 10px 15px; border: 1px solid #cbd5e1; border-radius: 8px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <span style="font-size: 0.88rem; font-weight: 600; color: #334155;">BSSE Calculated?</span>
+                    <div style="display: flex; gap: 12px; font-size: 0.88rem; color: #475569;">
+                        <label style="cursor: pointer;"><input type="radio" name="is_bsse" value="No" checked style="margin-right: 4px;"> No</label>
+                        <label style="cursor: pointer;"><input type="radio" name="is_bsse" value="Yes" style="margin-right: 4px;"> Yes</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 2: Secondary Systems (Optional) -->
+        <div style="margin-bottom: 25px; padding: clamp(14px, 2.5vw, 20px); border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;">
+            <h3 style="margin-top: 0; margin-bottom: 6px; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                <span style="background: #1e3a8a; color: white; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.75rem;">2</span> Secondary Systems &amp; Complexes <span style="font-weight: 500; font-size: 0.82rem; color: #64748b;">(Optional)</span>
+            </h3>
+            <p style="margin: 0 0 12px 0; font-size: 0.8rem; color: #64748b;">
+                Leave this section empty if you only want to extract the energy of Monomer 1.
+            </p>
+
+            <div id="dynamic-systems" style="margin-top: 10px;">
+                <!-- First System Row -->
+                <div class="system-row" style="padding: 16px; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 12px; background: #ffffff;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <span class="sys-label" style="font-weight: 700; color: #1e3a8a; font-size: 0.9rem;">System 1</span>
+                    </div>
+
+                    <div style="display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 12px;">
+                        <div style="flex: 2; min-width: min(100%, 220px);">
+                            <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Monomer 2 (Optional):</label>
+                            <input type="file" class="m2-file-input" name="m2_file[]" accept=".log,.out" style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+                        </div>
+                        <div style="flex: 1; min-width: 110px;">
+                            <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Quantity (n):</label>
+                            <input type="number" class="m2-qty-input" name="m2_qty[]" min="1" max="50" value="1" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; width: 100%; font-size: 0.88rem; box-sizing: border-box;">
+                        </div>
+                    </div>
+                    <div>
+                        <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Corresponding Complexes (Multiple, Optional):</label>
+                        <input type="file" class="complex-file-input" name="complex_files_0[]" accept=".log,.out" multiple style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+                        <small style="color: #64748b; font-size: 0.76rem; display: block; margin-top: 4px;">(Files stay on your device — parsing and Excel exports run locally in your browser)</small>
+                    </div>
+                </div>
+            </div>
+
+            <button type="button" onclick="addSystemRow()" style="margin-top: 5px; padding: 7px 14px; cursor: pointer; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #1e3a8a; font-weight: 600; font-size: 0.82rem; transition: background 0.2s;">
+                ➕ Add Another System
+            </button>
+        </div>
+
+        <button type="submit" id="extractInteractionBtn" style="background-color: #1e3a8a; color: white; padding: 10px 22px; border: none; font-size: 0.9rem; font-weight: 600; border-radius: 8px; cursor: pointer; transition: background 0.2s; width: 100%; max-width: 260px;">
+            Extract Data &amp; Tabulate
+        </button>
+    </form>
+
+    <!-- Dynamic Results Area -->
+    <div id="interaction-results-area"></div>
+</div>
+
+<!-- Client-Side Processing: Gaussian/ORCA Energy Parser & ExcelJS Export -->
+<script>
+    const HARTREE_TO_KCAL = 627.509;
+    let latestInteractionResult = null;
+
+    function round2(val) {
+        return Number((Math.round((val + Number.EPSILON) * 100) / 100).toFixed(2));
+    }
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function stripExtension(filename) {
+        const idx = filename.lastIndexOf('.');
+        return idx > 0 ? filename.slice(0, idx) : filename;
+    }
+
+    function reindexSystemRows() {
+        const rows = document.querySelectorAll('#dynamic-systems .system-row');
+        rows.forEach((row, idx) => {
+            const label = row.querySelector('.sys-label');
+            const complexInput = row.querySelector('.complex-file-input');
+            if (label) label.textContent = `System ${idx + 1}`;
+            if (complexInput) complexInput.name = `complex_files_${idx}[]`;
+        });
+    }
+
+    function addSystemRow() {
+        const container = document.getElementById('dynamic-systems');
+        const nextIndex = container.querySelectorAll('.system-row').length;
+        const newRow = document.createElement('div');
+        newRow.className = 'system-row';
+        newRow.style = 'padding: 16px; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 12px; background: #ffffff;';
+
+        newRow.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <span class="sys-label" style="font-weight: 700; color: #1e3a8a; font-size: 0.9rem;">System ${nextIndex + 1}</span>
+                <button type="button" onclick="removeSystemRow(this)" style="padding: 3px 9px; font-size: 0.76rem; background: #fee2e2; border: 1px solid #fecaca; border-radius: 5px; color: #991b1b; font-weight: 600; cursor: pointer;">
+                    ✕ Remove
+                </button>
+            </div>
+            <div style="display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 12px;">
+                <div style="flex: 2; min-width: min(100%, 220px);">
+                    <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Monomer 2 (Optional):</label>
+                    <input type="file" class="m2-file-input" name="m2_file[]" accept=".log,.out" style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+                </div>
+                <div style="flex: 1; min-width: 110px;">
+                    <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Quantity (n):</label>
+                    <input type="number" class="m2-qty-input" name="m2_qty[]" min="1" max="50" value="1" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; width: 100%; font-size: 0.88rem; box-sizing: border-box;">
+                </div>
+            </div>
+            <div>
+                <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Corresponding Complexes (Multiple, Optional):</label>
+                <input type="file" class="complex-file-input" name="complex_files_${nextIndex}[]" accept=".log,.out" multiple style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+            </div>
+        `;
+        container.appendChild(newRow);
+    }
+
+    function removeSystemRow(btn) {
+        btn.closest('.system-row').remove();
+        reindexSystemRows();
+    }
+
+    // --- UNIFIED GAUSSIAN & ORCA ENERGY PARSER (CLIENT-SIDE) ---
+    async function extractEnergyUnified(file, isBsse = false) {
+        if (!file) return null;
+        const content = await file.text();
+        const lines = content.split(/\r?\n/);
+
+        let isOrca = false;
+        let lastOrcaEnergy = null;
+
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            if (line.includes('FINAL SINGLE POINT ENERGY')) {
+                isOrca = true;
+                const parts = line.trim().split(/\s+/);
+                const val = parseFloat(parts[parts.length - 1]);
+                if (!Number.isNaN(val)) lastOrcaEnergy = val;
+            } else if (!isOrca && line.includes('O   R   C   A')) {
+                isOrca = true;
+            }
+        }
+
+        if (isOrca) {
+            return lastOrcaEnergy;
+        }
+
+        // Gaussian fallback
+        if (isBsse) {
+            const regex = /Counterpoise\s*corrected\s*energy\s*=\s*([-+]?\d*\.\d+)/gi;
+            let match, lastVal = null;
+            while ((match = regex.exec(content)) !== null) {
+                const parsed = parseFloat(match[1]);
+                if (!Number.isNaN(parsed)) lastVal = parsed;
+            }
+            return lastVal;
+        } else {
+            const stitched = content.replace(/[\r\n]+ /g, '');
+            const regex = /HF=([-+]?\d*\.\d+|\d+)/g;
+            let match, lastVal = null;
+            while ((match = regex.exec(stitched)) !== null) {
+                const parsed = parseFloat(match[1]);
+                if (!Number.isNaN(parsed)) lastVal = parsed;
+            }
+            return lastVal;
+        }
+    }
+
+    function renderAlerts(errors, warnings) {
+        const alertsArea = document.getElementById('interaction-alerts-area');
+        let html = '';
+
+        if (errors.length > 0) {
+            html += `
+                <div style="background-color: #fee2e2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <ul style="margin: 0; padding-left: 20px;">
+                        ${errors.map(e => `<li>${escapeHtml(e)}</li>`).join('')}
+                    </ul>
+                </div>`;
+        }
+
+        if (warnings.length > 0) {
+            html += `
+                <div style="background-color: #fef3c7; border: 1px solid #fde68a; color: #92400e; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <strong>⚠️ Warnings:</strong>
+                    <ul style="margin: 4px 0 0 0; padding-left: 20px;">
+                        ${warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}
+                    </ul>
+                </div>`;
+        }
+
+        alertsArea.innerHTML = html;
+    }
+
+    async function runClientInteractionAnalysis() {
+        const resultsArea = document.getElementById('interaction-results-area');
+        const errors = [];
+        const warnings = [];
+
+        const m1File = document.getElementById('m1_file_input')?.files[0] || null;
+        const isBsse = document.querySelector('input[name="is_bsse"]:checked')?.value === 'Yes';
+
+        if (!m1File) {
+            renderAlerts(['Please upload Monomer 1.'], []);
+            resultsArea.innerHTML = '';
+            latestInteractionResult = null;
+            return;
+        }
+
+        const eM1 = await extractEnergyUnified(m1File, false);
+        if (eM1 === null) {
+            renderAlerts([`Energy (HF= or FINAL SINGLE POINT ENERGY) was not found in ${m1File.name}.`], []);
+            resultsArea.innerHTML = '';
+            latestInteractionResult = null;
+            return;
+        }
+
+        const systemRows = document.querySelectorAll('#dynamic-systems .system-row');
+        const systemsData = [];
+        let hasAnySystem = false;
+
+        systemRows.forEach(row => {
+            const m2File = row.querySelector('.m2-file-input')?.files[0] || null;
+            const qtyRaw = parseInt(row.querySelector('.m2-qty-input')?.value, 10);
+            const multiplier = (!Number.isNaN(qtyRaw) && qtyRaw > 0) ? qtyRaw : 1;
+            const complexes = Array.from(row.querySelector('.complex-file-input')?.files || []);
+
+            if (m2File || complexes.length > 0) {
+                hasAnySystem = true;
+            }
+            if (m2File && complexes.length > 0) {
+                systemsData.push({ m2: m2File, multiplier, complexes });
+            }
+        });
+
+        // --- SINGLE MONOMER ONLY MODE ---
+        if (!hasAnySystem) {
+            const singleRow = [{
+                "Monomer 1 File": m1File.name,
+                "E Monomer 1 (a.u.)": round2(eM1),
+                "E Monomer 1 (kcal/mol)": round2(eM1 * HARTREE_TO_KCAL)
+            }];
+
+            latestInteractionResult = {
+                mode: 'single',
+                table_data: singleRow,
+                download_name: `${stripExtension(m1File.name)}_Energy.xlsx`
+            };
+
+            renderAlerts([], warnings);
+            renderResultsTable(latestInteractionResult);
+            return;
+        }
+
+        // --- FULL INTERACTION ENERGY MODE ---
+        const results = [];
+        let isFirstInSheet = true;
+
+        for (const sys of systemsData) {
+            const eM2Single = await extractEnergyUnified(sys.m2, false);
+            if (eM2Single === null) {
+                warnings.push(`Energy was not found in ${sys.m2.name}. Skipping system.`);
+                continue;
+            }
+
+            const eM2Total = eM2Single * sys.multiplier;
+            const groupResults = [];
+
+            for (const dFile of sys.complexes) {
+                const eDimer = await extractEnergyUnified(dFile, isBsse);
+                if (eDimer !== null) {
+                    const deltaAu = eDimer - (eM1 + eM2Total);
+                    const deltaKcal = deltaAu * HARTREE_TO_KCAL;
+                    groupResults.push({
+                        "Complex File": dFile.name,
+                        "E Complex (a.u.)": round2(eDimer),
+                        "Monomer 1 File": m1File.name,
+                        "E Monomer 1 (a.u.)": round2(eM1),
+                        "Monomer 2 File": sys.m2.name,
+                        "Qty": sys.multiplier,
+                        "E Monomer 2 (single a.u.)": round2(eM2Single),
+                        "ΔE (a.u.)": round2(deltaAu),
+                        "ΔE (kcal/mol)": round2(deltaKcal),
+                        "_raw_kcal": deltaKcal
+                    });
+                } else {
+                    if (isBsse) {
+                        warnings.push(`Counterpoise / Final Single Point energy not found in ${dFile.name}.`);
+                    } else {
+                        warnings.push(`Energy (HF= or FINAL SINGLE POINT ENERGY) not found in ${dFile.name}.`);
+                    }
+                }
+            }
+
+            if (groupResults.length > 0) {
+                const minKcal = Math.min(...groupResults.map(r => r._raw_kcal));
+                groupResults.forEach((r, idx) => {
+                    r.Is_Best = (r._raw_kcal === minKcal);
+                    r.Is_First_In_Group = (idx === 0);
+                    r.Is_First_In_Sheet = isFirstInSheet;
+                    delete r._raw_kcal;
+                    results.push(r);
+                    isFirstInSheet = false;
+                });
+            }
+        }
+
+        if (results.length === 0) {
+            errors.push('Calculations aborted. No valid interaction energies could be extracted.');
+            renderAlerts(errors, warnings);
+            resultsArea.innerHTML = '';
+            latestInteractionResult = null;
+            return;
+        }
+
+        latestInteractionResult = {
+            mode: 'interaction',
+            table_data: results,
+            download_name: `${stripExtension(m1File.name)}_Energies.xlsx`
+        };
+
+        renderAlerts([], warnings);
+        renderResultsTable(latestInteractionResult);
+    }
+
+    function renderResultsTable(result) {
+        const resultsArea = document.getElementById('interaction-results-area');
+        let tableHtml = '';
+
+        if (result.mode === 'single') {
+            const rowsHtml = result.table_data.map(row => `
+                <tr style="border-bottom: 1px solid #f1f5f9;">
+                    <td style="text-align: left; padding-left: 14px;">${escapeHtml(row['Monomer 1 File'])}</td>
+                    <td>${row['E Monomer 1 (a.u.)'].toFixed(2)}</td>
+                    <td style="padding-right: 14px;">${row['E Monomer 1 (kcal/mol)'].toFixed(2)}</td>
+                </tr>
+            `).join('');
+
+            tableHtml = `
+                <table border="0" cellpadding="10" cellspacing="0" style="width: 100%; border-collapse: collapse; text-align: center; white-space: nowrap; font-size: 0.85rem;">
+                    <thead>
+                        <tr style="background-color: #1e3a8a; color: white; font-weight: 600;">
+                            <th style="padding: 10px 14px; text-align: left;">Monomer 1 File</th>
+                            <th>E Monomer 1 (a.u.)</th>
+                            <th style="padding-right: 14px;">E Monomer 1 (kcal/mol)</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>`;
+        } else {
+            const rowsHtml = result.table_data.map(row => `
+                <tr style="border-bottom: 1px solid #f1f5f9; ${row.Is_Best ? 'background-color: #fef08a; font-weight: bold;' : ''}">
+                    <td style="text-align: left; padding-left: 14px;">${escapeHtml(row['Complex File'])}</td>
+                    <td>${row['E Complex (a.u.)'].toFixed(2)}</td>
+                    <td>${row.Is_First_In_Sheet ? escapeHtml(row['Monomer 1 File']) : ''}</td>
+                    <td>${row.Is_First_In_Sheet ? row['E Monomer 1 (a.u.)'].toFixed(2) : ''}</td>
+                    <td>${row.Is_First_In_Group ? escapeHtml(row['Monomer 2 File']) : ''}</td>
+                    <td>${row.Is_First_In_Group ? row['Qty'] : ''}</td>
+                    <td>${row.Is_First_In_Group ? row['E Monomer 2 (single a.u.)'].toFixed(2) : ''}</td>
+                    <td>${row['ΔE (a.u.)'].toFixed(2)}</td>
+                    <td style="padding-right: 14px;">${row['ΔE (kcal/mol)'].toFixed(2)}</td>
+                </tr>
+            `).join('');
+
+            tableHtml = `
+                <table border="0" cellpadding="10" cellspacing="0" style="width: 100%; border-collapse: collapse; text-align: center; white-space: nowrap; font-size: 0.85rem;">
+                    <thead>
+                        <tr style="background-color: #1e3a8a; color: white; font-weight: 600;">
+                            <th style="padding: 10px 14px; text-align: left;">Complex File</th>
+                            <th>E Complex (a.u.)</th>
+                            <th>Monomer 1 File</th>
+                            <th>E Monomer 1 (a.u.)</th>
+                            <th>Monomer 2 File</th>
+                            <th>Qty</th>
+                            <th>E Monomer 2 (single a.u.)</th>
+                            <th>ΔE (a.u.)</th>
+                            <th style="padding-right: 14px;">ΔE (kcal/mol)</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>`;
+        }
+
+        const heading = result.mode === 'single' ? 'Extracted Monomer Energy' : 'Tabulated Results';
+        resultsArea.innerHTML = `
+            <hr style="margin: 35px 0; border: none; border-top: 1px solid #e2e8f0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
+                <h3 style="color: #1e3a8a; font-size: 1.25rem; font-weight: 800; margin: 0;">${heading}</h3>
+                <button type="button" onclick="downloadInteractionExcel()" style="background-color: #059669; color: white; border: none; padding: 8px 16px; font-weight: 600; font-size: 0.85rem; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);">
+                    📥 Download Data (.xlsx)
+                </button>
+            </div>
+            <div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; -webkit-overflow-scrolling: touch;">
+                ${tableHtml}
+            </div>`;
+
+        resultsArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+// --- CLIENT-SIDE EXCEL GENERATION (Times New Roman 12pt, Row Height 20) ---
+    async function downloadInteractionExcel() {
+        if (!latestInteractionResult) return;
+        const { mode, table_data, download_name } = latestInteractionResult;
+
+        const workbook = new ExcelJS.Workbook();
+        const thinBorder = {
+            top: { style: 'thin' },
+            left: { style: 'thin' },
+            bottom: { style: 'thin' },
+            right: { style: 'thin' }
+        };
+
+        if (mode === 'single') {
+            const ws = workbook.addWorksheet('Monomer Energy', {
+                views: [{}]
+            });
+            ws.columns = [
+                { header: 'Monomer 1 File', key: 'col_0', width: 26 },
+                { header: 'E Monomer 1 (a.u.)', key: 'col_1', width: 24 },
+                { header: 'E Monomer 1 (kcal/mol)', key: 'col_2', width: 24 }
+            ];
+
+            const headerRow = ws.getRow(1);
+            headerRow.height = 20;
+            headerRow.eachCell({ includeEmpty: true }, cell => {
+                cell.font = { name: 'Times New Roman', size: 12, bold: true };
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                cell.border = thinBorder;
+            });
+
+            const r = table_data[0];
+            const dataRow = ws.addRow([
+                r['Monomer 1 File'],
+                r['E Monomer 1 (a.u.)'],
+                r['E Monomer 1 (kcal/mol)']
+            ]);
+            dataRow.height = 20;
+            dataRow.eachCell({ includeEmpty: true }, (cell, colNum) => {
+                cell.font = { name: 'Times New Roman', size: 12 };
+                cell.alignment = { horizontal: colNum === 1 ? 'left' : 'center', vertical: 'middle' };
+                cell.border = thinBorder;
+                if (colNum > 1 && typeof cell.value === 'number') cell.numFmt = '0.00';
+            });
+        } else {
+            const ws = workbook.addWorksheet('Interaction Energies', {
+                views: [{}]
+            });
+            ws.columns = [
+                { header: 'Complex File', key: 'col_0', width: 22 },
+                { header: 'E Complex (a.u.)', key: 'col_1', width: 22 },
+                { header: 'Monomer 1 File', key: 'col_2', width: 22 },
+                { header: 'E Monomer 1 (a.u.)', key: 'col_3', width: 22 },
+                { header: 'Monomer 2 File', key: 'col_4', width: 20 },
+                { header: 'Qty', key: 'col_5', width: 8 },
+                { header: 'E Monomer 2 (single a.u.)', key: 'col_6', width: 25 },
+                { header: 'ΔE (a.u.)', key: 'col_7', width: 18 },
+                { header: 'ΔE (kcal/mol)', key: 'col_8', width: 18 }
+            ];
+
+            const headerRow = ws.getRow(1);
+            headerRow.height = 20;
+            headerRow.eachCell({ includeEmpty: true }, cell => {
+                cell.font = { name: 'Times New Roman', size: 12, bold: true };
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                cell.border = thinBorder;
+            });
+
+            table_data.forEach(row => {
+                const values = [
+                    row['Complex File'],
+                    row['E Complex (a.u.)'],
+                    row.Is_First_In_Sheet ? row['Monomer 1 File'] : '',
+                    row.Is_First_In_Sheet ? row['E Monomer 1 (a.u.)'] : '',
+                    row.Is_First_In_Group ? row['Monomer 2 File'] : '',
+                    row.Is_First_In_Group ? row['Qty'] : '',
+                    row.Is_First_In_Group ? row['E Monomer 2 (single a.u.)'] : '',
+                    row['ΔE (a.u.)'],
+                    row['ΔE (kcal/mol)']
+                ];
+                const excelRow = ws.addRow(values);
+                excelRow.height = 20;
+
+                excelRow.eachCell({ includeEmpty: true }, (cell, colNum) => {
+                    const isLeft = (colNum === 1 || colNum === 3 || colNum === 5);
+                    const isHighlight = (colNum === 9 && row.Is_Best);
+
+                    cell.font = { name: 'Times New Roman', size: 12, bold: isHighlight };
+                    cell.alignment = { horizontal: isLeft ? 'left' : 'center', vertical: 'middle' };
+                    cell.border = thinBorder;
+
+                    if (isHighlight) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
+                    }
+                    if (typeof cell.value === 'number' && colNum !== 6) {
+                        cell.numFmt = '0.00';
+                    }
+                });
+            });
+        }
+
+        // Enforce 20 pt on every row across the workbook
+        workbook.eachSheet(sheet => {
+            sheet.eachRow(r => { r.height = 20; });
+        });
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = download_name;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+        const form = document.getElementById('interactionForm');
+        const submitBtn = document.getElementById('extractInteractionBtn');
+
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const origText = submitBtn.textContent;
+            submitBtn.disabled = true;
+            submitBtn.textContent = '⏳ Running Locally...';
+
+            try {
+                await runClientInteractionAnalysis();
+            } catch (err) {
+                renderAlerts([`Failed to extract interaction energy data (${err.message}).`], []);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = origText;
+            }
+        });
+    });
+</script>
+{% endblock %}

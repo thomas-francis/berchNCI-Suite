@@ -1,0 +1,638 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<!-- ExcelJS for client-side styled .xlsx generation (Times New Roman 12pt, rich-text headers, borders) -->
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+
+<div style="max-width: 1100px; margin: 0 auto; padding-top: 5px;">
+    <!-- Centered Header -->
+    <div style="text-align: center; margin-bottom: 25px; padding: 0 10px;">
+        <h2 style="color: #1e3a8a; font-size: clamp(1.4rem, 4vw, 1.75rem); font-weight: 800; margin-bottom: 4px;">
+            📊 Local Energy Decomposition (LED) Parser
+        </h2>
+        <p style="color: #64748b; font-size: clamp(0.85rem, 2vw, 0.92rem); margin: 0;">
+            Parse ORCA DLPNO-CCSD(T) output to decompose interaction energies — processed locally in your browser.
+        </p>
+    </div>
+
+    <!-- Dynamic Alerts Area -->
+    <div id="led-alerts-area"></div>
+
+    <!-- Upload Form -->
+    <form id="ledForm" style="background: #ffffff; padding: clamp(15px, 3vw, 25px); border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);">
+
+        <div id="dynamic-led-systems">
+            <!-- System 1 -->
+            <div class="system-row" style="margin-bottom: 20px; padding: 15px; border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;">
+                <h3 style="margin-top: 0; margin-bottom: 15px; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                    <span class="sys-badge" style="background: #1e3a8a; color: white; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.75rem;">1</span>
+                    <span class="sys-title">System 1</span>
+                </h3>
+
+                <div style="display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 15px;">
+                    <div style="flex: 1; min-width: min(100%, 250px);">
+                        <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Upload Dimer/Complex File:</label>
+                        <input type="file" class="d-file-input" id="d_file_0" name="d_file[]" accept=".log,.out" required onchange="autoFetchSystemName(this, 'sys_name_0')" style="font-size: 0.88rem; color: #475569; width: 100%; box-sizing: border-box;">
+                    </div>
+                    <div style="flex: 1; min-width: min(100%, 250px);">
+                        <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">System Name (Auto-fetched, editable):</label>
+                        <input type="text" class="sys-name-input" id="sys_name_0" name="sys_name[]" placeholder="Auto-populated from complex file" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; box-sizing: border-box;">
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: min(100%, 250px); background: #ffffff; padding: 15px; border: 1px solid #e2e8f0; border-radius: 8px;">
+                        <label style="font-size: 0.85rem; font-weight: 700; color: #1e3a8a; display: block; margin-bottom: 10px;">Monomer 1 Configuration</label>
+                        <div style="margin-bottom: 12px;">
+                            <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Monomer 1:</label>
+                            <input type="file" class="m1-file-input" name="m1_file[]" accept=".log,.out" required style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Fragment 1 (Dimer geo):</label>
+                            <input type="file" class="f1-file-input" name="f1_file[]" accept=".log,.out" required style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+                        </div>
+                    </div>
+
+                    <div style="flex: 1; min-width: min(100%, 250px); background: #ffffff; padding: 15px; border: 1px solid #e2e8f0; border-radius: 8px;">
+                        <label style="font-size: 0.85rem; font-weight: 700; color: #1e3a8a; display: block; margin-bottom: 10px;">Monomer 2 Configuration</label>
+                        <div style="margin-bottom: 12px;">
+                            <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Monomer 2:</label>
+                            <input type="file" class="m2-file-input" name="m2_file[]" accept=".log,.out" required style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Fragment 2 (Dimer geo):</label>
+                            <input type="file" class="f2-file-input" name="f2_file[]" accept=".log,.out" required style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+                        </div>
+                    </div>
+                </div>
+                <small style="color: #64748b; font-size: 0.76rem; display: block; margin-top: 10px;">(Files stay on your device — parsing and Excel exports run locally in your browser)</small>
+            </div>
+        </div>
+
+        <button type="button" onclick="addSystemRow()" style="margin-top: 5px; margin-bottom: 20px; padding: 7px 14px; cursor: pointer; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #1e3a8a; font-weight: 600; font-size: 0.82rem; transition: background 0.2s;">
+            ➕ Add Another System
+        </button>
+        <br>
+        <button type="submit" id="parseLedBtn" style="background-color: #1e3a8a; color: white; padding: 10px 22px; border: none; font-size: 0.9rem; font-weight: 600; border-radius: 8px; cursor: pointer; transition: background 0.2s; width: 100%; max-width: 250px;">
+            Parse LED Data
+        </button>
+    </form>
+
+    <!-- Dynamic Results Display -->
+    <div id="led-results-area"></div>
+</div>
+
+<!-- Client-Side Processing: ORCA LED Parser & Two-Sheet ExcelJS Export -->
+<script>
+    const HARTREE_TO_KCAL = 627.509;
+    const CANONICAL_LED_COLUMNS = [
+        "System",
+        "Delta E geo-prep",
+        "Delta E C-(T) int",
+        "Delta E ref el-prep",
+        "Electrostatics (REF.)",
+        "Exchange (REF.)",
+        "Delta E C-CCSD no-disp",
+        "E C-CCSD disp",
+        "Total Delta E"
+    ];
+
+    let uniqueRowCounter = 1;
+    let latestLedResult = null;
+
+    function round2(val) {
+        return Number((Math.round((val + Number.EPSILON) * 100) / 100).toFixed(2));
+    }
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function autoFetchSystemName(fileInput, targetId) {
+        if (fileInput.files && fileInput.files[0]) {
+            const fileName = fileInput.files[0].name;
+            const baseName = fileName.replace(/\.[^/.]+$/, "");
+            const target = document.getElementById(targetId);
+            if (target) target.value = baseName;
+        }
+    }
+
+    function renumberLedRows() {
+        const rows = document.querySelectorAll('#dynamic-led-systems .system-row');
+        rows.forEach((row, index) => {
+            const num = index + 1;
+            const badge = row.querySelector('.sys-badge');
+            const title = row.querySelector('.sys-title');
+            if (badge) badge.textContent = num;
+            if (title) title.textContent = `System ${num}`;
+        });
+    }
+
+    function addSystemRow() {
+        const container = document.getElementById('dynamic-led-systems');
+        const nextNum = container.querySelectorAll('.system-row').length + 1;
+        const rowUid = uniqueRowCounter++;
+        const newRow = document.createElement('div');
+        newRow.className = 'system-row';
+        newRow.style = 'margin-bottom: 20px; padding: 15px; border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;';
+
+        const uniqueSysId = `sys_name_${rowUid}`;
+        const uniqueFileId = `d_file_${rowUid}`;
+
+        newRow.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h3 style="margin: 0; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                    <span class="sys-badge" style="background: #1e3a8a; color: white; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.75rem;">${nextNum}</span>
+                    <span class="sys-title">System ${nextNum}</span>
+                </h3>
+                <button type="button" onclick="removeLedRow(this)" style="padding: 3px 9px; font-size: 0.76rem; background: #fee2e2; border: 1px solid #fecaca; border-radius: 5px; color: #991b1b; font-weight: 600; cursor: pointer;">
+                    ✕ Remove
+                </button>
+            </div>
+
+            <div style="display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 15px;">
+                <div style="flex: 1; min-width: min(100%, 250px);">
+                    <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Upload Dimer/Complex File:</label>
+                    <input type="file" class="d-file-input" id="${uniqueFileId}" name="d_file[]" accept=".log,.out" required onchange="autoFetchSystemName(this, '${uniqueSysId}')" style="font-size: 0.88rem; color: #475569; width: 100%; box-sizing: border-box;">
+                </div>
+                <div style="flex: 1; min-width: min(100%, 250px);">
+                    <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">System Name (Auto-fetched, editable):</label>
+                    <input type="text" class="sys-name-input" id="${uniqueSysId}" name="sys_name[]" placeholder="Auto-populated from complex file" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; box-sizing: border-box;">
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+                <div style="flex: 1; min-width: min(100%, 250px); background: #ffffff; padding: 15px; border: 1px solid #e2e8f0; border-radius: 8px;">
+                    <label style="font-size: 0.85rem; font-weight: 700; color: #1e3a8a; display: block; margin-bottom: 10px;">Monomer 1 Configuration</label>
+                    <div style="margin-bottom: 12px;">
+                        <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Monomer 1 <em>(Leave empty to use System 1's M1)</em>:</label>
+                        <input type="file" class="m1-file-input" name="m1_file[]" accept=".log,.out" style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+                    </div>
+                    <div>
+                        <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Fragment 1 (Dimer geo):</label>
+                        <input type="file" class="f1-file-input" name="f1_file[]" accept=".log,.out" required style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+                    </div>
+                </div>
+
+                <div style="flex: 1; min-width: min(100%, 250px); background: #ffffff; padding: 15px; border: 1px solid #e2e8f0; border-radius: 8px;">
+                    <label style="font-size: 0.85rem; font-weight: 700; color: #1e3a8a; display: block; margin-bottom: 10px;">Monomer 2 Configuration</label>
+                    <div style="margin-bottom: 12px;">
+                        <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Monomer 2:</label>
+                        <input type="file" class="m2-file-input" name="m2_file[]" accept=".log,.out" required style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+                    </div>
+                    <div>
+                        <label style="font-size: 0.82rem; font-weight: 600; color: #334155; display: block; margin-bottom: 4px;">Upload Fragment 2 (Dimer geo):</label>
+                        <input type="file" class="f2-file-input" name="f2_file[]" accept=".log,.out" required style="font-size: 0.85rem; width: 100%; box-sizing: border-box;">
+                    </div>
+                </div>
+            </div>
+        `;
+        container.appendChild(newRow);
+    }
+
+    function removeLedRow(btn) {
+        btn.closest('.system-row').remove();
+        renumberLedRows();
+    }
+
+    // --- ORCA LED FILE PARSER (CLIENT-SIDE) ---
+    async function extractLedValues(file, targetStrings) {
+        const extracted = {};
+        if (!file) return extracted;
+        const text = await file.text();
+        const lines = text.split(/\r?\n/);
+
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            const lineLower = line.toLowerCase();
+
+            for (const term of targetStrings) {
+                const termLower = term.toLowerCase();
+                if (lineLower.includes(termLower)) {
+                    if (termLower.startsWith("dispersion") && lineLower.includes("non")) continue;
+                    const parts = line.trim().split(/\s+/);
+                    if (term === "Intra REF. energy") {
+                        if (parts.length > 4) {
+                            const v1 = parseFloat(parts[3]);
+                            const v2 = parseFloat(parts[4]);
+                            if (!Number.isNaN(v1) && !Number.isNaN(v2)) {
+                                extracted["Intra REF. energy of Fragment 1"] = v1;
+                                extracted["Intra REF. energy of Fragment 2"] = v2;
+                            }
+                        }
+                    } else if (parts.length > 0) {
+                        const val = parseFloat(parts[parts.length - 1]);
+                        if (!Number.isNaN(val)) {
+                            extracted[term] = val;
+                        }
+                    }
+                }
+            }
+        }
+        return extracted;
+    }
+
+    function renderAlerts(errors, warnings) {
+        const alertsArea = document.getElementById('led-alerts-area');
+        let html = '';
+
+        if (errors.length > 0) {
+            html += `
+                <div style="background-color: #fee2e2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <ul style="margin: 0; padding-left: 20px;">
+                        ${errors.map(e => `<li>${escapeHtml(e)}</li>`).join('')}
+                    </ul>
+                </div>`;
+        }
+
+        if (warnings.length > 0) {
+            html += `
+                <div style="background-color: #fef3c7; border: 1px solid #fde68a; color: #92400e; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <strong>⚠️ Warnings:</strong>
+                    <ul style="margin: 4px 0 0 0; padding-left: 20px;">
+                        ${warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}
+                    </ul>
+                </div>`;
+        }
+
+        alertsArea.innerHTML = html;
+    }
+
+    async function runClientLedAnalysis() {
+        const resultsArea = document.getElementById('led-results-area');
+        const warnings = [];
+
+        const baseEnergy = ["FINAL SINGLE POINT ENERGY"];
+        const triplesTerm = ["Triples Correction (T)"];
+        const fragmentTerms = ["E(CORR)(corrected)"];
+        const monomerTerms = ["E(0)"];
+        const dimerTerms = [
+            "Intra REF. energy", "Electrostatics (REF.)", "Exchange (REF.)",
+            "Non dispersion (strong pairs)", "Non dispersion (weak pairs)",
+            "Dispersion (strong pairs)", "Dispersion (weak pairs)"
+        ];
+
+        const rows = document.querySelectorAll('#dynamic-led-systems .system-row');
+        const ledInputs = [];
+        let globalM1 = null;
+
+        rows.forEach((row, i) => {
+            const dFile = row.querySelector('.d-file-input')?.files[0] || null;
+            let m1File = row.querySelector('.m1-file-input')?.files[0] || null;
+            const f1File = row.querySelector('.f1-file-input')?.files[0] || null;
+            const m2File = row.querySelector('.m2-file-input')?.files[0] || null;
+            const f2File = row.querySelector('.f2-file-input')?.files[0] || null;
+            const nameInput = row.querySelector('.sys-name-input')?.value.trim() || '';
+
+            if (i === 0) {
+                globalM1 = m1File;
+            } else if (!m1File && globalM1) {
+                m1File = globalM1;
+            }
+
+            if (dFile) {
+                ledInputs.push({
+                    System_Name: nameInput || `System_${i + 1}`,
+                    d: dFile,
+                    m1: m1File,
+                    f1: f1File,
+                    m2: m2File,
+                    f2: f2File
+                });
+            }
+        });
+
+        if (ledInputs.length === 0) {
+            renderAlerts(['Please upload files for at least one complete system.'], []);
+            resultsArea.innerHTML = '';
+            latestLedResult = null;
+            return;
+        }
+
+        const uniqueExtractedData = new Map();
+        const allCalculations = [];
+
+        for (const sys of ledInputs) {
+            if (!sys.d || !sys.f1 || !sys.f2 || !sys.m1 || !sys.m2) {
+                renderAlerts([`Missing files for System '${sys.System_Name}'. Check uploads.`], warnings);
+                resultsArea.innerHTML = '';
+                latestLedResult = null;
+                return;
+            }
+
+            const fileMapping = [
+                { file: sys.d,  type: "Dimer",          terms: [...baseEnergy, ...triplesTerm, ...dimerTerms] },
+                { file: sys.f1, type: "Fragment 1",     terms: [...baseEnergy, ...fragmentTerms] },
+                { file: sys.f2, type: "Fragment 2",     terms: [...baseEnergy, ...fragmentTerms] },
+                { file: sys.m1, type: "True Monomer 1", terms: [...baseEnergy, ...triplesTerm, ...monomerTerms] },
+                { file: sys.m2, type: "True Monomer 2", terms: [...baseEnergy, ...triplesTerm, ...monomerTerms] }
+            ];
+
+            const sysDictRefs = {};
+
+            for (const item of fileMapping) {
+                if (!uniqueExtractedData.has(item.file.name)) {
+                    const data = { Filename: item.file.name, Type: item.type };
+                    const extracted = await extractLedValues(item.file, item.terms);
+
+                    for (const term of item.terms) {
+                        if (term === "Intra REF. energy") {
+                            if (
+                                extracted["Intra REF. energy of Fragment 1"] === undefined ||
+                                extracted["Intra REF. energy of Fragment 2"] === undefined
+                            ) {
+                                warnings.push(`'${term}' is missing or incomplete in ${item.file.name}.`);
+                            }
+                        } else if (extracted[term] === undefined) {
+                            warnings.push(`'${term}' is not found in ${item.file.name}.`);
+                        }
+                    }
+
+                    Object.assign(data, extracted);
+                    uniqueExtractedData.set(item.file.name, data);
+                }
+                sysDictRefs[item.type] = uniqueExtractedData.get(item.file.name);
+            }
+
+            const resD = sysDictRefs["Dimer"];
+            const resF1 = sysDictRefs["Fragment 1"];
+            const resF2 = sysDictRefs["Fragment 2"];
+            const resM1 = sysDictRefs["True Monomer 1"];
+            const resM2 = sysDictRefs["True Monomer 2"];
+
+            const calc = { System: sys.System_Name };
+            let prepEnergy = 0, elPrep = 0, electrostatics = 0, exchange = 0;
+            let deltaENoDisp = 0, eDisp = 0, deltaTInt = 0;
+
+            if (
+                resF1["FINAL SINGLE POINT ENERGY"] !== undefined &&
+                resF2["FINAL SINGLE POINT ENERGY"] !== undefined &&
+                resM1["FINAL SINGLE POINT ENERGY"] !== undefined &&
+                resM2["FINAL SINGLE POINT ENERGY"] !== undefined
+            ) {
+                prepEnergy = (resF1["FINAL SINGLE POINT ENERGY"] + resF2["FINAL SINGLE POINT ENERGY"]) -
+                             (resM1["FINAL SINGLE POINT ENERGY"] + resM2["FINAL SINGLE POINT ENERGY"]);
+                calc["Delta E geo-prep"] = round2(prepEnergy * HARTREE_TO_KCAL);
+            }
+
+            if (
+                resD["Triples Correction (T)"] !== undefined &&
+                resM1["Triples Correction (T)"] !== undefined &&
+                resM2["Triples Correction (T)"] !== undefined
+            ) {
+                deltaTInt = resD["Triples Correction (T)"] - resM1["Triples Correction (T)"] - resM2["Triples Correction (T)"];
+                calc["Delta E C-(T) int"] = round2(deltaTInt * HARTREE_TO_KCAL);
+            }
+
+            if (
+                resD["Intra REF. energy of Fragment 1"] !== undefined &&
+                resM1["E(0)"] !== undefined &&
+                resD["Intra REF. energy of Fragment 2"] !== undefined &&
+                resM2["E(0)"] !== undefined
+            ) {
+                elPrep = (resD["Intra REF. energy of Fragment 1"] - resM1["E(0)"]) +
+                         (resD["Intra REF. energy of Fragment 2"] - resM2["E(0)"]);
+                calc["Delta E ref el-prep"] = round2(elPrep * HARTREE_TO_KCAL);
+            }
+
+            if (resD["Electrostatics (REF.)"] !== undefined) {
+                electrostatics = resD["Electrostatics (REF.)"];
+                calc["Electrostatics (REF.)"] = round2(electrostatics * HARTREE_TO_KCAL);
+            }
+
+            if (resD["Exchange (REF.)"] !== undefined) {
+                exchange = resD["Exchange (REF.)"];
+                calc["Exchange (REF.)"] = round2(exchange * HARTREE_TO_KCAL);
+            }
+
+            if (
+                resD["Non dispersion (strong pairs)"] !== undefined &&
+                resD["Non dispersion (weak pairs)"] !== undefined &&
+                resF1["E(CORR)(corrected)"] !== undefined &&
+                resF2["E(CORR)(corrected)"] !== undefined
+            ) {
+                deltaENoDisp = (resD["Non dispersion (strong pairs)"] + resD["Non dispersion (weak pairs)"]) -
+                               resF1["E(CORR)(corrected)"] - resF2["E(CORR)(corrected)"];
+                calc["Delta E C-CCSD no-disp"] = round2(deltaENoDisp * HARTREE_TO_KCAL);
+            }
+
+            if (
+                resD["Dispersion (strong pairs)"] !== undefined &&
+                resD["Dispersion (weak pairs)"] !== undefined
+            ) {
+                eDisp = resD["Dispersion (strong pairs)"] + resD["Dispersion (weak pairs)"];
+                calc["E C-CCSD disp"] = round2(eDisp * HARTREE_TO_KCAL);
+            }
+
+            const totalDeltaE = (prepEnergy + elPrep + electrostatics + exchange + deltaENoDisp + eDisp + deltaTInt) * HARTREE_TO_KCAL;
+            calc["Total Delta E"] = round2(totalDeltaE);
+            allCalculations.push(calc);
+        }
+
+        if (allCalculations.length === 0) {
+            renderAlerts(['No valid LED data could be parsed. Check your uploaded files.'], warnings);
+            resultsArea.innerHTML = '';
+            latestLedResult = null;
+            return;
+        }
+
+        latestLedResult = {
+            columns: CANONICAL_LED_COLUMNS,
+            table_data: allCalculations,
+            extracted_values: Array.from(uniqueExtractedData.values())
+        };
+
+        renderAlerts([], warnings);
+        renderResultsTable(latestLedResult);
+    }
+
+    function renderResultsTable(result) {
+        const resultsArea = document.getElementById('led-results-area');
+
+        const headerCells = result.columns.map((col, i) =>
+            `<th style="padding: 10px 14px; ${i === 0 ? 'text-align: left; padding-left: 14px;' : ''}">${escapeHtml(col)}</th>`
+        ).join('');
+
+        const bodyRows = result.table_data.map(row => {
+            const cells = result.columns.map((col, i) => {
+                if (i === 0) {
+                    return `<td style="text-align: left; padding-left: 14px;">${escapeHtml(row['System'])}</td>`;
+                }
+                const val = row[col];
+                const style = col === 'Total Delta E' ? ' style="font-weight: bold; background-color: #f8fafc;"' : '';
+                const content = (val !== undefined && val !== null)
+                    ? val.toFixed(2)
+                    : '<span style="color: #94a3b8;">N/A</span>';
+                return `<td${style}>${content}</td>`;
+            }).join('');
+            return `<tr style="border-bottom: 1px solid #f1f5f9;">${cells}</tr>`;
+        }).join('');
+
+        resultsArea.innerHTML = `
+            <hr style="margin: 35px 0; border: none; border-top: 1px solid #e2e8f0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
+                <h3 style="color: #1e3a8a; font-size: 1.25rem; font-weight: 800; margin: 0;">Calculated Results (kcal/mol)</h3>
+                <button type="button" onclick="downloadLedExcel()" style="background-color: #059669; color: white; border: none; padding: 8px 16px; font-weight: 600; font-size: 0.85rem; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);">
+                    📥 Download LED Report (.xlsx)
+                </button>
+            </div>
+            <div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; -webkit-overflow-scrolling: touch;">
+                <table border="0" cellpadding="10" cellspacing="0" style="width: 100%; border-collapse: collapse; text-align: center; white-space: nowrap; font-size: 0.85rem;">
+                    <thead>
+                        <tr style="background-color: #1e3a8a; color: white; font-weight: 600;">${headerCells}</tr>
+                    </thead>
+                    <tbody>${bodyRows}</tbody>
+                </table>
+            </div>`;
+
+        resultsArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+// --- CLIENT-SIDE TWO-SHEET EXCEL GENERATION (Times New Roman 12pt, Row Height 20, Rich Headers, Borders) ---
+    async function downloadLedExcel() {
+        if (!latestLedResult) return;
+        const { columns, table_data, extracted_values } = latestLedResult;
+
+        const workbook = new ExcelJS.Workbook();
+        const thinBorder = {
+            top: { style: 'thin' },
+            left: { style: 'thin' },
+            bottom: { style: 'thin' },
+            right: { style: 'thin' }
+        };
+
+        const boldFont = { name: 'Times New Roman', size: 12, bold: true };
+        const supFont = { name: 'Times New Roman', size: 12, bold: true, vertAlign: 'superscript' };
+        const subFont = { name: 'Times New Roman', size: 12, bold: true, vertAlign: 'subscript' };
+
+        const richHeaders = {
+            "System": "System",
+            "Delta E geo-prep": { richText: [{ font: boldFont, text: "ΔE" }, { font: subFont, text: "geo-prep" }] },
+            "Delta E C-(T) int": { richText: [{ font: boldFont, text: "ΔE" }, { font: supFont, text: "C-(T)" }, { font: subFont, text: "int" }] },
+            "Delta E ref el-prep": { richText: [{ font: boldFont, text: "ΔE" }, { font: supFont, text: "ref" }, { font: subFont, text: "el-prep" }] },
+            "Electrostatics (REF.)": { richText: [{ font: boldFont, text: "E" }, { font: supFont, text: "ref" }, { font: subFont, text: "elstat" }] },
+            "Exchange (REF.)": { richText: [{ font: boldFont, text: "E" }, { font: supFont, text: "ref" }, { font: subFont, text: "exch" }] },
+            "Delta E C-CCSD no-disp": { richText: [{ font: boldFont, text: "ΔE" }, { font: supFont, text: "C-CCSD" }, { font: subFont, text: "no-disp" }] },
+            "E C-CCSD disp": { richText: [{ font: boldFont, text: "E" }, { font: supFont, text: "C-CCSD" }, { font: subFont, text: "disp" }] },
+            "Total Delta E": "ΔE"
+        };
+
+        // --- SHEET 1: Tabulated Data (kcal per mol) ---
+        const wsCalcs = workbook.addWorksheet('Tabulated Data (kcal per mol)', {
+            views: [{}]
+        });
+        wsCalcs.columns = columns.map((col, idx) => ({
+            key: `col_${idx}`,
+            width: idx === 0 ? 25 : 20
+        }));
+
+        const headerRow1 = wsCalcs.getRow(1);
+        headerRow1.height = 20;
+        columns.forEach((colKey, idx) => {
+            const cell = headerRow1.getCell(idx + 1);
+            cell.value = richHeaders[colKey] || colKey;
+            if (typeof cell.value === 'string') {
+                cell.font = boldFont;
+            }
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = thinBorder;
+        });
+
+        table_data.forEach(rowObj => {
+            const values = columns.map((col, idx) => {
+                const v = rowObj[col];
+                if (idx === 0) return v || '';
+                return (v !== undefined && v !== null) ? Number(v) : '';
+            });
+            const row = wsCalcs.addRow(values);
+            row.height = 20;
+            row.eachCell({ includeEmpty: true }, (cell, colNum) => {
+                cell.font = { name: 'Times New Roman', size: 12 };
+                cell.alignment = { horizontal: colNum === 1 ? 'left' : 'center', vertical: 'middle' };
+                cell.border = thinBorder;
+                if (colNum > 1 && typeof cell.value === 'number') {
+                    cell.numFmt = '0.00';
+                }
+            });
+        });
+
+        // --- SHEET 2: Extracted Values (Raw Full Precision) ---
+        const wsValues = workbook.addWorksheet('Extracted Values', {
+            views: [{}]
+        });
+        const allValKeys = new Set();
+        extracted_values.forEach(d => Object.keys(d).forEach(k => allValKeys.add(k)));
+        const valColumns = ["Filename", "Type", ...Array.from(allValKeys).filter(k => k !== "Filename" && k !== "Type").sort()];
+
+        wsValues.columns = valColumns.map((col, idx) => ({
+            header: col,
+            key: `v_${idx}`,
+            width: idx < 2 ? 25 : 20
+        }));
+
+        const headerRow2 = wsValues.getRow(1);
+        headerRow2.height = 20;
+        headerRow2.eachCell({ includeEmpty: true }, cell => {
+            cell.font = boldFont;
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = thinBorder;
+        });
+
+        extracted_values.forEach(dataObj => {
+            const values = valColumns.map(col => {
+                const v = dataObj[col];
+                return (v !== undefined && v !== null) ? v : '';
+            });
+            const row = wsValues.addRow(values);
+            row.height = 20;
+            row.eachCell({ includeEmpty: true }, (cell, colNum) => {
+                cell.font = { name: 'Times New Roman', size: 12 };
+                cell.alignment = { horizontal: colNum <= 2 ? 'left' : 'center', vertical: 'middle' };
+                cell.border = thinBorder;
+            });
+        });
+
+        // Apply 20 pt to every row across both sheets
+        workbook.eachSheet(sheet => {
+            sheet.eachRow(r => { r.height = 20; });
+        });
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'LED_Batch_Results.xlsx';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+        const form = document.getElementById('ledForm');
+        const submitBtn = document.getElementById('parseLedBtn');
+
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const origText = submitBtn.textContent;
+            submitBtn.disabled = true;
+            submitBtn.textContent = '⏳ Running Locally...';
+
+            try {
+                await runClientLedAnalysis();
+            } catch (err) {
+                renderAlerts([`Failed to parse LED data (${err.message}).`], []);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = origText;
+            }
+        });
+    });
+</script>
+{% endblock %}

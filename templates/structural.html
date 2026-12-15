@@ -1,0 +1,1002 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<!-- ExcelJS for client-side styled .xlsx generation (Times New Roman 12pt, borders, alignment) -->
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+
+<div style="max-width: 1100px; margin: 0 auto; padding-top: 5px;">
+    <!-- Centered Header -->
+    <div style="text-align: center; margin-bottom: 25px; padding: 0 10px;">
+        <h2 style="color: #1e3a8a; font-size: clamp(1.4rem, 4vw, 1.75rem); font-weight: 800; margin-bottom: 4px;">
+            📏 Structural &amp; Vibrational Data Analysis
+        </h2>
+        <p style="color: #64748b; font-size: clamp(0.85rem, 2vw, 0.92rem); margin: 0;">
+            Track bond lengths, bond angles, and stretching frequencies from Gaussian log files — processed locally in your browser.
+        </p>
+    </div>
+
+    <!-- Dynamic Alerts Area -->
+    <div id="structural-alerts-area"></div>
+
+    <form id="structuralForm" style="background: #ffffff; padding: clamp(15px, 3vw, 25px); border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);">
+        
+        <!-- General Settings -->
+        <div style="margin-bottom: 20px; padding: 15px; border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;">
+            <h3 style="margin-top: 0; margin-bottom: 15px; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                ⚙️ General Settings
+            </h3>
+            <div style="display: flex; gap: 24px; align-items: center; flex-wrap: wrap;">
+                <div>
+                    <label style="font-size: 0.88rem; font-weight: 600; color: #334155; margin-right: 10px; display: inline-block; margin-bottom: 5px;">Include Stretching Frequencies?</label>
+                    <div style="display: inline-flex; gap: 10px;">
+                        <label style="cursor: pointer; font-size: 0.88rem;"><input type="radio" name="include_freq" value="No" checked onchange="toggleFrequencyOptions(false)"> No</label>
+                        <label style="cursor: pointer; font-size: 0.88rem;"><input type="radio" name="include_freq" value="Yes" onchange="toggleFrequencyOptions(true)"> Yes</label>
+                    </div>
+                </div>
+
+                <!-- Shown only when Include Stretching Frequencies = Yes -->
+                <div id="scaling-question-container" style="display: none; align-items: center; gap: 16px; flex-wrap: wrap;">
+                    <div>
+                        <label style="font-size: 0.88rem; font-weight: 600; color: #334155; margin-right: 10px; display: inline-block; margin-bottom: 5px;">Apply Frequency Scaling?</label>
+                        <div style="display: inline-flex; gap: 10px;">
+                            <label style="cursor: pointer; font-size: 0.88rem;"><input type="radio" name="apply_scaling" value="No" checked onchange="toggleScalingInput(false)"> No</label>
+                            <label style="cursor: pointer; font-size: 0.88rem;"><input type="radio" name="apply_scaling" value="Yes" onchange="toggleScalingInput(true)"> Yes</label>
+                        </div>
+                    </div>
+                    <div id="scaling-input-container" style="display: none; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <label style="font-size: 0.88rem; font-weight: 600; color: #334155;">Scaling Factor:</label>
+                        <input type="number" step="0.0001" name="scaling_factor" value="1" style="padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; width: 100px;">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Primary System (Monomer 1) -->
+        <div style="margin-bottom: 20px; padding: 15px; border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;">
+            <h3 style="margin-top: 0; margin-bottom: 15px; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                <span style="background: #1e3a8a; color: white; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.75rem;">1</span> Primary System (Monomer 1)
+            </h3>
+            
+            <div style="display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap;">
+                <div style="flex: 1; min-width: min(100%, 280px);">
+                    <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Upload Monomer 1 (.log/.out):</label>
+                    <input type="file" id="m1_file_input" name="m1_file" accept=".log,.out" required style="font-size: 0.85rem; color: #475569; margin-bottom: 15px; width: 100%; box-sizing: border-box;"><br>
+                    
+                    <!-- Monomer 1 Bond Lengths -->
+                    <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 6px;">Bond Lengths (2 atoms):</label>
+                    <div id="m1-bonds-container">
+                        <div style="display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;" class="m1-bond-row">
+                            <input type="text" name="m1_b_name[]" class="m1-bond-name" placeholder="Bond Name (e.g. O-H)" style="padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 110px;" oninput="syncAllM1Bonds()">
+                            <input type="text" name="m1_b_atoms[]" class="m1-bond-atoms" placeholder="2 Atoms (e.g. 1, 17)" style="padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;" oninput="syncAllM1Bonds()">
+                        </div>
+                    </div>
+                    <button type="button" onclick="addM1Bond()" style="margin-top: 2px; margin-bottom: 14px; padding: 6px 12px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #1e3a8a; font-weight: 600; font-size: 0.8rem; cursor: pointer;">➕ Add Bond Length</button>
+
+                    <!-- Monomer 1 Bond Angles -->
+                    <label style="font-size: 0.88rem; font-weight: 600; color: #334155; display: block; margin-bottom: 6px;">Bond Angles (3 atoms, middle = vertex):</label>
+                    <div id="m1-angles-container">
+                        <div style="display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;" class="m1-angle-row">
+                            <input type="text" name="m1_a_name[]" class="m1-angle-name" placeholder="Angle Name (e.g. C-O-H)" style="padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 110px;" oninput="syncAllM1Angles()">
+                            <input type="text" name="m1_a_atoms[]" class="m1-angle-atoms" placeholder="3 Atoms (e.g. 1, 2, 17)" style="padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;" oninput="syncAllM1Angles()">
+                        </div>
+                    </div>
+                    <button type="button" onclick="addM1Angle()" style="margin-top: 2px; padding: 6px 12px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #1e3a8a; font-weight: 600; font-size: 0.8rem; cursor: pointer;">➕ Add Bond Angle</button>
+                </div>
+                
+                <!-- 3D Viewer Container for M1 -->
+                <div style="flex: 1; min-width: min(100%, 280px); text-align: center;">
+                    <p style="margin: 0 0 6px 0; font-weight: 600; font-size: 0.88rem; color: #334155;">👁️ Monomer 1 3D Preview <span style="font-size: 0.75rem; color: #64748b; font-weight: normal;">(Scroll/Pinch to zoom)</span></p>
+                    <div id="viewer_m1" style="width: 100%; height: 260px; position: relative; overflow: hidden; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; box-shadow: inset 0 2px 4px rgba(0,0,0,0.03);"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Secondary Systems -->
+        <div style="margin-bottom: 25px; padding: 15px; border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;">
+            <h3 style="margin-top: 0; margin-bottom: 15px; color: #1e3a8a; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                <span style="background: #1e3a8a; color: white; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.75rem;">2</span> Secondary Systems &amp; Complexes
+            </h3>
+            <input type="hidden" name="sys_count" id="sys_count" value="0">
+            <div id="dynamic-systems-container"></div>
+            <button type="button" onclick="addSystem()" style="margin-top: 5px; padding: 7px 14px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #1e3a8a; font-weight: 600; font-size: 0.82rem; cursor: pointer;">➕ Add Secondary System</button>
+            <small style="color: #64748b; font-size: 0.76rem; display: block; margin-top: 8px;">(Files stay on your device — parsing, 3D previews, and Excel exports run locally in your browser)</small>
+        </div>
+
+        <button type="submit" id="runStructuralBtn" style="background-color: #1e3a8a; color: white; padding: 10px 22px; border: none; font-size: 0.9rem; font-weight: 600; border-radius: 8px; cursor: pointer; transition: background 0.2s; width: 100%; max-width: 250px;">Run Structural Analysis</button>
+    </form>
+
+    <!-- Dynamic Results Area -->
+    <div id="structural-results-area"></div>
+</div>
+
+<!-- Client-Side Processing: 3Dmol.js Visualization, Gaussian Parser, and ExcelJS Export -->
+<script>
+    const ATOMIC_SYMBOLS = {
+        1: 'H', 2: 'He', 3: 'Li', 4: 'Be', 5: 'B', 6: 'C', 7: 'N', 8: 'O', 9: 'F', 10: 'Ne',
+        11: 'Na', 12: 'Mg', 13: 'Al', 14: 'Si', 15: 'P', 16: 'S', 17: 'Cl', 18: 'Ar',
+        19: 'K', 20: 'Ca', 24: 'Cr', 25: 'Mn', 26: 'Fe', 27: 'Co', 28: 'Ni', 29: 'Cu', 30: 'Zn',
+        35: 'Br', 53: 'I'
+    };
+
+    let latestAnalysisResult = null;
+
+    function roundTo(val, decimals) {
+        if (val === null || val === undefined || Number.isNaN(val)) return null;
+        return Number(val.toFixed(decimals));
+    }
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function stripExtension(filename) {
+        return filename.replace(/\.[^/.]+$/, '');
+    }
+
+    // --- GEOMETRY & GAUSSIAN PARSING (CLIENT-SIDE) ---
+    function calculateDistance(c1, c2) {
+        const dx = c1[0] - c2[0];
+        const dy = c1[1] - c2[1];
+        const dz = c1[2] - c2[2];
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    function calculateAngle(c1, c2, c3) {
+        // c2 is the central (vertex) atom
+        const v1 = [c1[0] - c2[0], c1[1] - c2[1], c1[2] - c2[2]];
+        const v2 = [c3[0] - c2[0], c3[1] - c2[1], c3[2] - c2[2]];
+        const n1 = Math.sqrt(v1[0] * v1[0] + v1[1] * v1[1] + v1[2] * v1[2]);
+        const n2 = Math.sqrt(v2[0] * v2[0] + v2[1] * v2[1] + v2[2] * v2[2]);
+        if (n1 === 0 || n2 === 0) return null;
+        const dot = v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
+        const cosTheta = Math.max(-1.0, Math.min(1.0, dot / (n1 * n2)));
+        return Math.acos(cosTheta) * (180.0 / Math.PI);
+    }
+
+    function parseAtoms(atomStr) {
+        if (!atomStr || !atomStr.trim()) return null;
+        const parts = atomStr.trim().split(/[\s,]+/).filter(Boolean);
+        const nums = [];
+        for (const p of parts) {
+            if (!/^\d+$/.test(p)) return null;
+            nums.push(parseInt(p, 10));
+        }
+        return nums.length > 0 ? nums : null;
+    }
+
+    function getOptimizedCoords(lines) {
+        const coords = {};
+        for (let i = lines.length - 1; i >= 0; i--) {
+            if (
+                lines[i].includes("Standard orientation:") ||
+                lines[i].includes("Input orientation:") ||
+                lines[i].includes("Z-Matrix orientation:")
+            ) {
+                for (let j = i + 5; j < lines.length; j++) {
+                    if (lines[j].trim().startsWith("-----")) break;
+                    const parts = lines[j].trim().split(/\s+/);
+                    if (parts.length === 6 && /^\d+$/.test(parts[0])) {
+                        const idx = parseInt(parts[0], 10);
+                        if (!isNaN(idx)) {
+                            coords[idx] = [parseFloat(parts[3]), parseFloat(parts[4]), parseFloat(parts[5])];
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        return coords;
+    }
+
+    function findStretchingFrequency(lines, atomA, atomB, coords) {
+        if (!coords || !coords[atomA] || !coords[atomB]) return null;
+        const cA = coords[atomA];
+        const cB = coords[atomB];
+        const dist = calculateDistance(cA, cB);
+        if (dist === 0) return null;
+
+        const bv = [(cB[0] - cA[0]) / dist, (cB[1] - cA[1]) / dist, (cB[2] - cA[2]) / dist];
+        let maxStretch = -1.0;
+        let bestFreq = null;
+        let currentFreqs = [];
+        let currentDisps = {};
+
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            if (line.includes("Frequencies --")) {
+                currentFreqs = line.trim().split(/\s+/).slice(2).map(Number);
+                currentDisps = {};
+            } else if (currentFreqs.length > 0 && !line.includes("Atom")) {
+                const parts = line.trim().split(/\s+/);
+                if (parts.length < 11 || !/^\d+$/.test(parts[0])) continue;
+                const atomIdx = parseInt(parts[0], 10);
+                if (atomIdx === atomA || atomIdx === atomB) {
+                    const disps = [];
+                    let valid = true;
+                    for (let m = 0; m < currentFreqs.length; m++) {
+                        const dx = parseFloat(parts[2 + m * 3]);
+                        const dy = parseFloat(parts[3 + m * 3]);
+                        const dz = parseFloat(parts[4 + m * 3]);
+                        if (isNaN(dx) || isNaN(dy) || isNaN(dz)) {
+                            valid = false;
+                            break;
+                        }
+                        disps.push([dx, dy, dz]);
+                    }
+                    if (!valid) continue;
+                    currentDisps[atomIdx] = disps;
+
+                    if (currentDisps[atomA] && currentDisps[atomB]) {
+                        const dispA = currentDisps[atomA];
+                        const dispB = currentDisps[atomB];
+                        for (let m = 0; m < currentFreqs.length; m++) {
+                            const rx = dispB[m][0] - dispA[m][0];
+                            const ry = dispB[m][1] - dispA[m][1];
+                            const rz = dispB[m][2] - dispA[m][2];
+                            const stretch = Math.abs(rx * bv[0] + ry * bv[1] + rz * bv[2]);
+                            if (stretch > maxStretch) {
+                                maxStretch = stretch;
+                                bestFreq = currentFreqs[m];
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return bestFreq;
+    }
+
+    // --- HARDENED 3DMOL.JS VIEWER ---
+    function renderMolecule(file, viewerId) {
+        if (!file) return;
+        const container = document.getElementById(viewerId);
+        if (!container) return;
+
+        if (typeof $3Dmol === 'undefined') {
+            container.innerHTML = "<p style='color: #dc2626; padding-top: 100px; text-align: center; font-size: 0.85rem;'>Error: 3Dmol.js library did not load. Check base.html or internet connection.</p>";
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const lines = e.target.result.split(/\r?\n/);
+                let coords = [];
+
+                for (let i = lines.length - 1; i >= 0; i--) {
+                    if (
+                        lines[i].includes("Standard orientation:") ||
+                        lines[i].includes("Input orientation:") ||
+                        lines[i].includes("Z-Matrix orientation:")
+                    ) {
+                        for (let j = i + 5; j < lines.length; j++) {
+                            if (lines[j].trim().startsWith("-----")) break;
+                            const parts = lines[j].trim().split(/\s+/);
+                            if (parts.length === 6 && /^\d+$/.test(parts[0])) {
+                                const atomNum = parseInt(parts[1], 10);
+                                coords.push({
+                                    idx: parts[0],
+                                    sym: ATOMIC_SYMBOLS[atomNum] || 'X',
+                                    x: parseFloat(parts[3]),
+                                    y: parseFloat(parts[4]),
+                                    z: parseFloat(parts[5])
+                                });
+                            }
+                        }
+                        break;
+                    }
+                }
+
+                container.innerHTML = "";
+
+                if (coords.length === 0) {
+                    container.innerHTML = "<p style='color: #64748b; padding-top: 100px; text-align: center; font-size: 0.85rem;'>No Gaussian coordinates found in this file.</p>";
+                    return;
+                }
+
+                const viewer = $3Dmol.createViewer(container, { backgroundColor: 'white' });
+                let xyzStr = `${coords.length}\n\n`;
+                coords.forEach(c => { xyzStr += `${c.sym} ${c.x} ${c.y} ${c.z}\n`; });
+
+                viewer.addModel(xyzStr, "xyz");
+                viewer.setStyle({}, { stick: { radius: 0.15 }, sphere: { scale: 0.3 } });
+                coords.forEach(c => {
+                    viewer.addLabel(`${c.sym}${c.idx}`, {
+                        position: { x: c.x, y: c.y, z: c.z },
+                        fontColor: "white",
+                        backgroundColor: "#1e3a8a",
+                        backgroundOpacity: 0.85,
+                        fontsize: 11
+                    });
+                });
+
+                viewer.resize();
+                viewer.zoomTo();
+                viewer.render();
+
+                const canvas = container.querySelector('canvas');
+                if (canvas) {
+                    canvas.addEventListener('wheel', function(event) {
+                        event.preventDefault();
+                        viewer.zoom(event.deltaY < 0 ? 1.05 : 0.95);
+                        viewer.render();
+                    }, { passive: false });
+                }
+            } catch (err) {
+                container.innerHTML = `<p style='color: #dc2626; padding: 20px; text-align: center; font-size: 0.85rem;'>3D Viewer Error: ${escapeHtml(err.message)}</p>`;
+                console.error("3Dmol render error:", err);
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    // --- FORM CONTROLS & SYNCING ---
+    function toggleFrequencyOptions(show) {
+        const scalingQuestion = document.getElementById('scaling-question-container');
+        scalingQuestion.style.display = show ? 'flex' : 'none';
+        if (!show) {
+            const noRadio = document.querySelector('input[name="apply_scaling"][value="No"]');
+            if (noRadio) noRadio.checked = true;
+            toggleScalingInput(false);
+        }
+    }
+
+    function toggleScalingInput(show) {
+        document.getElementById('scaling-input-container').style.display = show ? 'flex' : 'none';
+    }
+
+    function addM1Bond() {
+        document.getElementById('m1-bonds-container').insertAdjacentHTML('beforeend', `
+            <div style="display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;" class="m1-bond-row">
+                <input type="text" name="m1_b_name[]" class="m1-bond-name" placeholder="Bond Name (e.g. C=O)" style="padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 110px;" oninput="syncAllM1Bonds()">
+                <input type="text" name="m1_b_atoms[]" class="m1-bond-atoms" placeholder="2 Atoms (e.g. 3, 4)" style="padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;" oninput="syncAllM1Bonds()">
+            </div>
+        `);
+        syncAllM1Bonds();
+    }
+
+    function addM1Angle() {
+        document.getElementById('m1-angles-container').insertAdjacentHTML('beforeend', `
+            <div style="display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;" class="m1-angle-row">
+                <input type="text" name="m1_a_name[]" class="m1-angle-name" placeholder="Angle Name (e.g. O-C-O)" style="padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 110px;" oninput="syncAllM1Angles()">
+                <input type="text" name="m1_a_atoms[]" class="m1-angle-atoms" placeholder="3 Atoms (e.g. 2, 3, 4)" style="padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;" oninput="syncAllM1Angles()">
+            </div>
+        `);
+        syncAllM1Angles();
+    }
+
+    function syncAllM1Bonds() {
+        const m1Names = document.querySelectorAll('input.m1-bond-name');
+        const m1Atoms = document.querySelectorAll('input.m1-bond-atoms');
+        const sysCountVal = parseInt(document.getElementById('sys_count').value, 10) || 0;
+
+        for (let i = 0; i < sysCountVal; i++) {
+            const container = document.getElementById(`c-m1-bonds-${i}`);
+            if (!container) continue;
+            let html = '<small style="color: #64748b; font-size: 0.78rem;">Linked to M1 (Auto-populated):</small>';
+            for (let k = 0; k < m1Names.length; k++) {
+                html += `
+                    <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                        <input type="text" name="c_m1b_name_${i}[]" value="${escapeHtml(m1Names[k].value)}" placeholder="Bond Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                        <input type="text" name="c_m1b_atoms_${i}[]" value="${escapeHtml(m1Atoms[k].value)}" placeholder="2 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+                    </div>`;
+            }
+            container.innerHTML = html;
+        }
+    }
+
+    function syncAllM1Angles() {
+        const m1Names = document.querySelectorAll('input.m1-angle-name');
+        const m1Atoms = document.querySelectorAll('input.m1-angle-atoms');
+        const sysCountVal = parseInt(document.getElementById('sys_count').value, 10) || 0;
+
+        for (let i = 0; i < sysCountVal; i++) {
+            const container = document.getElementById(`c-m1-angles-${i}`);
+            if (!container) continue;
+            let html = '<small style="color: #64748b; font-size: 0.78rem;">Linked to M1 (Auto-populated):</small>';
+            for (let k = 0; k < m1Names.length; k++) {
+                html += `
+                    <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                        <input type="text" name="c_m1a_name_${i}[]" value="${escapeHtml(m1Names[k].value)}" placeholder="Angle Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                        <input type="text" name="c_m1a_atoms_${i}[]" value="${escapeHtml(m1Atoms[k].value)}" placeholder="3 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+                    </div>`;
+            }
+            container.innerHTML = html;
+        }
+    }
+
+    let sysIdx = 0;
+    function addSystem() {
+        const container = document.getElementById('dynamic-systems-container');
+        document.getElementById('sys_count').value = sysIdx + 1;
+        const currentIdx = sysIdx;
+
+        const m1BNames = document.querySelectorAll('input.m1-bond-name');
+        const m1BAtoms = document.querySelectorAll('input.m1-bond-atoms');
+        let cM1BondsHTML = '<small style="color: #64748b; font-size: 0.78rem;">Linked to M1 (Auto-populated):</small>';
+        for (let k = 0; k < m1BNames.length; k++) {
+            cM1BondsHTML += `
+                <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                    <input type="text" name="c_m1b_name_${currentIdx}[]" value="${escapeHtml(m1BNames[k].value || '')}" placeholder="Bond Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                    <input type="text" name="c_m1b_atoms_${currentIdx}[]" value="${escapeHtml(m1BAtoms[k].value || '')}" placeholder="2 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+                </div>`;
+        }
+
+        const m1ANames = document.querySelectorAll('input.m1-angle-name');
+        const m1AAtoms = document.querySelectorAll('input.m1-angle-atoms');
+        let cM1AnglesHTML = '<small style="color: #64748b; font-size: 0.78rem;">Linked to M1 (Auto-populated):</small>';
+        for (let k = 0; k < m1ANames.length; k++) {
+            cM1AnglesHTML += `
+                <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                    <input type="text" name="c_m1a_name_${currentIdx}[]" value="${escapeHtml(m1ANames[k].value || '')}" placeholder="Angle Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                    <input type="text" name="c_m1a_atoms_${currentIdx}[]" value="${escapeHtml(m1AAtoms[k].value || '')}" placeholder="3 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+                </div>`;
+        }
+
+        const sysHTML = `
+            <div style="padding: 15px; border: 1px solid #e2e8f0; margin-bottom: 15px; background: #ffffff; border-radius: 10px;">
+                <p style="margin-top: 0; margin-bottom: 15px; font-weight: 700; color: #1e3a8a; font-size: 1rem;">Secondary System ${currentIdx + 1}</p>
+                
+                <div style="display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap;">
+                    <!-- Monomer 2 Column -->
+                    <div style="flex: 1; min-width: min(100%, 280px);">
+                        <label style="font-size: 0.85rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Upload Monomer 2 (.log):</label>
+                        <input type="file" id="m2_file_${currentIdx}" name="m2_file_${currentIdx}" accept=".log,.out" onchange="renderMolecule(this.files[0], 'viewer_m2_${currentIdx}')" style="font-size: 0.85rem; margin-bottom: 12px; width: 100%; box-sizing: border-box;"><br>
+                        
+                        <div id="viewer_m2_${currentIdx}" style="width: 100%; height: 240px; position: relative; overflow: hidden; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; margin-bottom: 12px;"></div>
+                        
+                        <label style="font-size: 0.85rem; font-weight: 600; color: #334155; display: block; margin-bottom: 6px;">Monomer 2 Bond Lengths (2 atoms):</label>
+                        <div id="m2-bonds-${currentIdx}" style="margin-bottom: 6px;">
+                            <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                                <input type="text" name="m2_b_name_${currentIdx}[]" placeholder="Bond Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;" oninput="syncM2BondsToComplex(${currentIdx})">
+                                <input type="text" name="m2_b_atoms_${currentIdx}[]" placeholder="2 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;" oninput="syncM2BondsToComplex(${currentIdx})">
+                            </div>
+                        </div>
+                        <button type="button" onclick="addM2Bond(${currentIdx})" style="margin-bottom: 12px; padding: 4px 10px; font-size: 0.78rem; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; color: #1e3a8a; font-weight: 600;">+ Add M2 Bond Length</button>
+
+                        <label style="font-size: 0.85rem; font-weight: 600; color: #334155; display: block; margin-bottom: 6px;">Monomer 2 Bond Angles (3 atoms):</label>
+                        <div id="m2-angles-${currentIdx}" style="margin-bottom: 6px;">
+                            <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                                <input type="text" name="m2_a_name_${currentIdx}[]" placeholder="Angle Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;" oninput="syncM2AnglesToComplex(${currentIdx})">
+                                <input type="text" name="m2_a_atoms_${currentIdx}[]" placeholder="3 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;" oninput="syncM2AnglesToComplex(${currentIdx})">
+                            </div>
+                        </div>
+                        <button type="button" onclick="addM2Angle(${currentIdx})" style="padding: 4px 10px; font-size: 0.78rem; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; color: #1e3a8a; font-weight: 600;">+ Add M2 Bond Angle</button>
+                    </div>
+                    
+                    <!-- Complex Column -->
+                    <div style="flex: 1; min-width: min(100%, 280px); border-top: 1px solid #e2e8f0; padding-top: 15px;">
+                        <label style="font-size: 0.85rem; font-weight: 600; color: #334155; display: block; margin-bottom: 5px;">Upload Complex (.log):</label>
+                        <input type="file" id="c_file_${currentIdx}" name="c_file_${currentIdx}" accept=".log,.out" onchange="renderMolecule(this.files[0], 'viewer_c_${currentIdx}')" style="font-size: 0.85rem; margin-bottom: 12px; width: 100%; box-sizing: border-box;"><br>
+                        
+                        <div id="viewer_c_${currentIdx}" style="width: 100%; height: 240px; position: relative; overflow: hidden; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; margin-bottom: 12px;"></div>
+                        
+                        <p style="margin: 0 0 6px 0; font-size: 0.85rem; font-weight: 600; color: #334155;">Complex Bond Lengths (2 atoms):</p>
+                        <div id="c-m1-bonds-${currentIdx}" style="margin-bottom: 6px;">${cM1BondsHTML}</div>
+                        <button type="button" onclick="addCM1Bond(${currentIdx})" style="padding: 4px 10px; font-size: 0.78rem; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; color: #1e3a8a; font-weight: 600; margin-bottom: 8px;">+ Add M1 / H-Bond Length</button>
+                        
+                        <div id="c-m2-bonds-${currentIdx}" style="margin-top: 4px; margin-bottom: 6px;">
+                            <small style="color: #64748b; font-size: 0.78rem;">Linked to M2 (Auto-populated):</small>
+                            <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                                <input type="text" name="c_m2b_name_${currentIdx}[]" placeholder="Bond Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                                <input type="text" name="c_m2b_atoms_${currentIdx}[]" placeholder="2 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+                            </div>
+                        </div>
+                        <button type="button" onclick="addCM2Bond(${currentIdx})" style="margin-bottom: 14px; padding: 4px 10px; font-size: 0.78rem; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; color: #1e3a8a; font-weight: 600;">+ Add M2-Linked Bond Length</button>
+
+                        <p style="margin: 0 0 6px 0; font-size: 0.85rem; font-weight: 600; color: #334155;">Complex Bond Angles (3 atoms):</p>
+                        <div id="c-m1-angles-${currentIdx}" style="margin-bottom: 6px;">${cM1AnglesHTML}</div>
+                        <button type="button" onclick="addCM1Angle(${currentIdx})" style="padding: 4px 10px; font-size: 0.78rem; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; color: #1e3a8a; font-weight: 600; margin-bottom: 8px;">+ Add M1 / H-Bond Angle</button>
+
+                        <div id="c-m2-angles-${currentIdx}" style="margin-top: 4px; margin-bottom: 6px;">
+                            <small style="color: #64748b; font-size: 0.78rem;">Linked to M2 (Auto-populated):</small>
+                            <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                                <input type="text" name="c_m2a_name_${currentIdx}[]" placeholder="Angle Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                                <input type="text" name="c_m2a_atoms_${currentIdx}[]" placeholder="3 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+                            </div>
+                        </div>
+                        <button type="button" onclick="addCM2Angle(${currentIdx})" style="padding: 4px 10px; font-size: 0.78rem; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; color: #1e3a8a; font-weight: 600;">+ Add M2-Linked Bond Angle</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        container.insertAdjacentHTML('beforeend', sysHTML);
+        sysIdx++;
+    }
+
+    function addM2Bond(idx) {
+        document.getElementById(`m2-bonds-${idx}`).insertAdjacentHTML('beforeend', `
+            <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                <input type="text" name="m2_b_name_${idx}[]" placeholder="Bond Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;" oninput="syncM2BondsToComplex(${idx})">
+                <input type="text" name="m2_b_atoms_${idx}[]" placeholder="2 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;" oninput="syncM2BondsToComplex(${idx})">
+            </div>`);
+        syncM2BondsToComplex(idx);
+    }
+
+    function addM2Angle(idx) {
+        document.getElementById(`m2-angles-${idx}`).insertAdjacentHTML('beforeend', `
+            <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                <input type="text" name="m2_a_name_${idx}[]" placeholder="Angle Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;" oninput="syncM2AnglesToComplex(${idx})">
+                <input type="text" name="m2_a_atoms_${idx}[]" placeholder="3 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;" oninput="syncM2AnglesToComplex(${idx})">
+            </div>`);
+        syncM2AnglesToComplex(idx);
+    }
+
+    function addCM1Bond(idx) {
+        document.getElementById(`c-m1-bonds-${idx}`).insertAdjacentHTML('beforeend', `
+            <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                <input type="text" name="c_m1b_name_${idx}[]" placeholder="Bond Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                <input type="text" name="c_m1b_atoms_${idx}[]" placeholder="2 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+            </div>`);
+    }
+
+    function addCM1Angle(idx) {
+        document.getElementById(`c-m1-angles-${idx}`).insertAdjacentHTML('beforeend', `
+            <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                <input type="text" name="c_m1a_name_${idx}[]" placeholder="Angle Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                <input type="text" name="c_m1a_atoms_${idx}[]" placeholder="3 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+            </div>`);
+    }
+
+    function addCM2Bond(idx) {
+        document.getElementById(`c-m2-bonds-${idx}`).insertAdjacentHTML('beforeend', `
+            <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                <input type="text" name="c_m2b_name_${idx}[]" placeholder="Bond Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                <input type="text" name="c_m2b_atoms_${idx}[]" placeholder="2 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+            </div>`);
+    }
+
+    function addCM2Angle(idx) {
+        document.getElementById(`c-m2-angles-${idx}`).insertAdjacentHTML('beforeend', `
+            <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                <input type="text" name="c_m2a_name_${idx}[]" placeholder="Angle Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                <input type="text" name="c_m2a_atoms_${idx}[]" placeholder="3 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+            </div>`);
+    }
+
+    function syncM2BondsToComplex(idx) {
+        const m2Names = document.querySelectorAll(`input[name="m2_b_name_${idx}[]"]`);
+        const m2Atoms = document.querySelectorAll(`input[name="m2_b_atoms_${idx}[]"]`);
+        const cContainer = document.getElementById(`c-m2-bonds-${idx}`);
+
+        let html = '<small style="color: #64748b; font-size: 0.78rem;">Linked to M2 (Auto-populated):</small>';
+        for (let k = 0; k < m2Names.length; k++) {
+            html += `
+                <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                    <input type="text" name="c_m2b_name_${idx}[]" value="${escapeHtml(m2Names[k].value)}" placeholder="Bond Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                    <input type="text" name="c_m2b_atoms_${idx}[]" value="${escapeHtml(m2Atoms[k].value)}" placeholder="2 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+                </div>`;
+        }
+        cContainer.innerHTML = html;
+    }
+
+    function syncM2AnglesToComplex(idx) {
+        const m2Names = document.querySelectorAll(`input[name="m2_a_name_${idx}[]"]`);
+        const m2Atoms = document.querySelectorAll(`input[name="m2_a_atoms_${idx}[]"]`);
+        const cContainer = document.getElementById(`c-m2-angles-${idx}`);
+
+        let html = '<small style="color: #64748b; font-size: 0.78rem;">Linked to M2 (Auto-populated):</small>';
+        for (let k = 0; k < m2Names.length; k++) {
+            html += `
+                <div style="display: flex; gap: 5px; margin-bottom: 5px; flex-wrap: wrap;">
+                    <input type="text" name="c_m2a_name_${idx}[]" value="${escapeHtml(m2Names[k].value)}" placeholder="Angle Name" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 90px;">
+                    <input type="text" name="c_m2a_atoms_${idx}[]" value="${escapeHtml(m2Atoms[k].value)}" placeholder="3 Atoms" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; flex: 1; min-width: 70px;">
+                </div>`;
+        }
+        cContainer.innerHTML = html;
+    }
+
+    function collectPairs(nameSelector, atomSelector) {
+        const names = document.querySelectorAll(nameSelector);
+        const atoms = document.querySelectorAll(atomSelector);
+        const list = [];
+        for (let i = 0; i < names.length; i++) {
+            const n = names[i].value.trim();
+            const a = atoms[i] ? atoms[i].value.trim() : '';
+            if (n) list.push({ name: n, atoms_str: a });
+        }
+        return list;
+    }
+
+    // --- MAIN CLIENT-SIDE ANALYSIS ---
+    async function runClientStructuralAnalysis() {
+        const alertsArea = document.getElementById('structural-alerts-area');
+        const resultsArea = document.getElementById('structural-results-area');
+        alertsArea.innerHTML = '';
+
+        const includeFreq = document.querySelector('input[name="include_freq"]:checked')?.value === 'Yes';
+        const applyScaling = includeFreq && (document.querySelector('input[name="apply_scaling"]:checked')?.value === 'Yes');
+        const sfRaw = document.querySelector('input[name="scaling_factor"]')?.value || '';
+        const scalingFactor = (applyScaling && sfRaw.trim() !== '' && !isNaN(parseFloat(sfRaw))) ? parseFloat(sfRaw) : null;
+
+        const m1File = document.getElementById('m1_file_input')?.files[0];
+        if (!m1File) {
+            alertsArea.innerHTML = `
+                <div style="background-color: #fee2e2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    Please upload Monomer 1.
+                </div>`;
+            resultsArea.innerHTML = '';
+            return;
+        }
+
+        const m1Bonds = collectPairs('input[name="m1_b_name[]"]', 'input[name="m1_b_atoms[]"]');
+        const m1Angles = collectPairs('input[name="m1_a_name[]"]', 'input[name="m1_a_atoms[]"]');
+
+        const sysCount = parseInt(document.getElementById('sys_count').value, 10) || 0;
+        const systemsData = [];
+        for (let i = 0; i < sysCount; i++) {
+            systemsData.push({
+                m2_file: document.getElementById(`m2_file_${i}`)?.files[0] || null,
+                m2_bonds: collectPairs(`input[name="m2_b_name_${i}[]"]`, `input[name="m2_b_atoms_${i}[]"]`),
+                m2_angles: collectPairs(`input[name="m2_a_name_${i}[]"]`, `input[name="m2_a_atoms_${i}[]"]`),
+                c_file: document.getElementById(`c_file_${i}`)?.files[0] || null,
+                c_m1_bonds: collectPairs(`input[name="c_m1b_name_${i}[]"]`, `input[name="c_m1b_atoms_${i}[]"]`),
+                c_m1_angles: collectPairs(`input[name="c_m1a_name_${i}[]"]`, `input[name="c_m1a_atoms_${i}[]"]`),
+                c_m2_bonds: collectPairs(`input[name="c_m2b_name_${i}[]"]`, `input[name="c_m2b_atoms_${i}[]"]`),
+                c_m2_angles: collectPairs(`input[name="c_m2a_name_${i}[]"]`, `input[name="c_m2a_atoms_${i}[]"]`)
+            });
+        }
+
+        const warnings = [];
+        const extractedRows = [];
+        const allBondNames = [];
+        const allAngleNames = [];
+
+        function registerNames(list, target) {
+            for (const item of list) {
+                if (item.name && !target.includes(item.name)) target.push(item.name);
+            }
+        }
+
+        registerNames(m1Bonds, allBondNames);
+        registerNames(m1Angles, allAngleNames);
+        for (const sys of systemsData) {
+            registerNames(sys.m2_bonds, allBondNames);
+            registerNames(sys.c_m1_bonds, allBondNames);
+            registerNames(sys.c_m2_bonds, allBondNames);
+            registerNames(sys.m2_angles, allAngleNames);
+            registerNames(sys.c_m1_angles, allAngleNames);
+            registerNames(sys.c_m2_angles, allAngleNames);
+        }
+
+        function processBond(lines, coords, name, atomStr, fileName) {
+            const atoms = parseAtoms(atomStr);
+            if (!atoms || atoms.length !== 2) {
+                warnings.push(`Bond '${name}' in ${fileName} requires exactly 2 atom numbers (got '${atomStr}').`);
+                return { dist: null, freq: null };
+            }
+            if (Object.keys(coords).length === 0) {
+                warnings.push(`Standard/Input orientation not found in ${fileName}.`);
+                return { dist: null, freq: null };
+            }
+            if (!coords[atoms[0]] || !coords[atoms[1]]) {
+                warnings.push(`Atoms (${atoms.join(', ')}) for bond '${name}' not found in ${fileName}.`);
+                return { dist: null, freq: null };
+            }
+            const dist = calculateDistance(coords[atoms[0]], coords[atoms[1]]);
+            let freq = null;
+            if (includeFreq) {
+                freq = findStretchingFrequency(lines, atoms[0], atoms[1], coords);
+                if (freq === null) warnings.push(`Stretching frequency for '${name}' not found in ${fileName}.`);
+            }
+            return { dist, freq };
+        }
+
+        function processAngle(coords, name, atomStr, fileName) {
+            const atoms = parseAtoms(atomStr);
+            if (!atoms || atoms.length !== 3) {
+                warnings.push(`Angle '${name}' in ${fileName} requires exactly 3 atom numbers (got '${atomStr}').`);
+                return null;
+            }
+            if (Object.keys(coords).length === 0) {
+                warnings.push(`Standard/Input orientation not found in ${fileName}.`);
+                return null;
+            }
+            const missing = atoms.filter(a => !coords[a]);
+            if (missing.length > 0) {
+                warnings.push(`Atoms [${missing.join(', ')}] for angle '${name}' not found in ${fileName}.`);
+                return null;
+            }
+            const angle = calculateAngle(coords[atoms[0]], coords[atoms[1]], coords[atoms[2]]);
+            if (angle === null) warnings.push(`Could not compute bond angle for '${name}' in ${fileName}.`);
+            return angle;
+        }
+
+        const m1Text = await m1File.text();
+        const m1Lines = m1Text.split(/\r?\n/);
+        const m1Coords = getOptimizedCoords(m1Lines);
+        const m1Name = stripExtension(m1File.name);
+        const m1Row = { System: m1Name, bonds: {}, angles: {} };
+
+        for (const bd of m1Bonds) {
+            if (bd.name && bd.atoms_str) {
+                m1Row.bonds[bd.name] = processBond(m1Lines, m1Coords, bd.name, bd.atoms_str, m1File.name);
+            }
+        }
+        for (const ang of m1Angles) {
+            if (ang.name && ang.atoms_str) {
+                m1Row.angles[ang.name] = processAngle(m1Coords, ang.name, ang.atoms_str, m1File.name);
+            }
+        }
+        extractedRows.push(m1Row);
+
+        const baseM1 = m1Name.split(/[_ -]|site/i)[0];
+
+        for (let idx = 0; idx < systemsData.length; idx++) {
+            const comp = systemsData[idx];
+            const cName = comp.c_file ? stripExtension(comp.c_file.name) : `Complex_${idx + 1}`;
+            const m2Name = comp.m2_file ? stripExtension(comp.m2_file.name) : `M2_${idx + 1}`;
+
+            let cLines = null;
+            let cCoords = null;
+
+            if (comp.c_file) {
+                const cText = await comp.c_file.text();
+                cLines = cText.split(/\r?\n/);
+                cCoords = getOptimizedCoords(cLines);
+
+                const rowComp = { System: `${baseM1} (${cName})`, bonds: {}, angles: {} };
+                for (const bd of comp.c_m1_bonds) {
+                    if (bd.name && bd.atoms_str) {
+                        rowComp.bonds[bd.name] = processBond(cLines, cCoords, bd.name, bd.atoms_str, comp.c_file.name);
+                    }
+                }
+                for (const ang of comp.c_m1_angles) {
+                    if (ang.name && ang.atoms_str) {
+                        rowComp.angles[ang.name] = processAngle(cCoords, ang.name, ang.atoms_str, comp.c_file.name);
+                    }
+                }
+                extractedRows.push(rowComp);
+            }
+
+            if (comp.m2_file) {
+                const m2Text = await comp.m2_file.text();
+                const m2Lines = m2Text.split(/\r?\n/);
+                const m2Coords = getOptimizedCoords(m2Lines);
+
+                const rowM2 = { System: m2Name, bonds: {}, angles: {} };
+                for (const bd of comp.m2_bonds) {
+                    if (bd.name && bd.atoms_str) {
+                        rowM2.bonds[bd.name] = processBond(m2Lines, m2Coords, bd.name, bd.atoms_str, comp.m2_file.name);
+                    }
+                }
+                for (const ang of comp.m2_angles) {
+                    if (ang.name && ang.atoms_str) {
+                        rowM2.angles[ang.name] = processAngle(m2Coords, ang.name, ang.atoms_str, comp.m2_file.name);
+                    }
+                }
+                extractedRows.push(rowM2);
+            }
+
+            if (cLines && (comp.c_m2_bonds.length > 0 || comp.c_m2_angles.length > 0)) {
+                const rowCSolv = { System: `${m2Name} (${cName})`, bonds: {}, angles: {} };
+                let hasEntries = false;
+                for (const bd of comp.c_m2_bonds) {
+                    if (bd.name && bd.atoms_str) {
+                        hasEntries = true;
+                        rowCSolv.bonds[bd.name] = processBond(cLines, cCoords, bd.name, bd.atoms_str, comp.c_file.name);
+                    }
+                }
+                for (const ang of comp.c_m2_angles) {
+                    if (ang.name && ang.atoms_str) {
+                        hasEntries = true;
+                        rowCSolv.angles[ang.name] = processAngle(cCoords, ang.name, ang.atoms_str, comp.c_file.name);
+                    }
+                }
+                if (hasEntries) extractedRows.push(rowCSolv);
+            }
+        }
+
+        if (warnings.length > 0) {
+            alertsArea.innerHTML = `
+                <div style="background-color: #fef3c7; border: 1px solid #fde68a; color: #92400e; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <strong>⚠️ Warnings:</strong>
+                    <ul style="margin: 4px 0 0 0; padding-left: 20px;">
+                        ${warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}
+                    </ul>
+                </div>`;
+        }
+
+        if (extractedRows.length === 0 || (allBondNames.length === 0 && allAngleNames.length === 0)) {
+            alertsArea.innerHTML += `
+                <div style="background-color: #fee2e2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    No valid bond length or bond angle data could be extracted.
+                </div>`;
+            resultsArea.innerHTML = '';
+            latestAnalysisResult = null;
+            return;
+        }
+
+        const columns = ['System'];
+        for (const bName of allBondNames) {
+            columns.push(`Bond Length (A) ${bName}`);
+            if (includeFreq) {
+                columns.push(`${bName} Freq`);
+                if (scalingFactor !== null) columns.push(`Scaled ${bName}`);
+            }
+        }
+        for (const aName of allAngleNames) {
+            columns.push(`Bond Angle (°) ${aName}`);
+        }
+
+        // All calculations done at full precision; round to 3 decimals for bond lengths, 2 for angles/frequencies
+        const tableData = extractedRows.map(row => {
+            const flat = { System: row.System };
+            for (const bName of allBondNames) {
+                const bd = row.bonds[bName] || {};
+                const rawDist = bd.dist ?? null;
+                flat[`Bond Length (A) ${bName}`] = roundTo(rawDist, 3);
+                if (includeFreq) {
+                    const rawFreq = bd.freq ?? null;
+                    flat[`${bName} Freq`] = roundTo(rawFreq, 2);
+                    if (scalingFactor !== null) {
+                        flat[`Scaled ${bName}`] = rawFreq !== null ? roundTo(rawFreq * scalingFactor, 2) : null;
+                    }
+                }
+            }
+            for (const aName of allAngleNames) {
+                flat[`Bond Angle (°) ${aName}`] = roundTo(row.angles[aName] ?? null, 2);
+            }
+            return flat;
+        });
+
+        latestAnalysisResult = { columns, tableData };
+        renderResultsTable(columns, tableData);
+    }
+
+    function renderResultsTable(columns, tableData) {
+        const resultsArea = document.getElementById('structural-results-area');
+        const headerCells = columns.map((col, i) =>
+            `<th style="padding: 10px 14px; ${i === 0 ? 'text-align: left; padding-left: 14px;' : ''}">${escapeHtml(col)}</th>`
+        ).join('');
+
+        const bodyRows = tableData.map(row => {
+            const cells = columns.map((col, i) => {
+                if (i === 0) {
+                    return `<td style="text-align: left; padding-left: 14px;">${escapeHtml(row[col])}</td>`;
+                }
+                const val = row[col];
+                const decimals = col.startsWith('Bond Length') ? 3 : 2;
+                return `<td>${(val !== null && val !== undefined) ? val.toFixed(decimals) : 'N/A'}</td>`;
+            }).join('');
+            return `<tr style="border-bottom: 1px solid #f1f5f9;">${cells}</tr>`;
+        }).join('');
+
+        resultsArea.innerHTML = `
+            <hr style="margin: 35px 0; border: none; border-top: 1px solid #e2e8f0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
+                <h3 style="color: #1e3a8a; font-size: 1.25rem; font-weight: 800; margin: 0;">Tabulated Results</h3>
+                <button type="button" onclick="downloadClientExcel()" style="background-color: #059669; color: white; border: none; padding: 8px 16px; font-weight: 600; font-size: 0.85rem; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);">📥 Download Analysis (.xlsx)</button>
+            </div>
+            <div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; -webkit-overflow-scrolling: touch;">
+                <table border="0" cellpadding="10" cellspacing="0" style="width: 100%; border-collapse: collapse; text-align: center; white-space: nowrap; font-size: 0.85rem;">
+                    <thead>
+                        <tr style="background-color: #1e3a8a; color: white; font-weight: 600;">${headerCells}</tr>
+                    </thead>
+                    <tbody>${bodyRows}</tbody>
+                </table>
+            </div>`;
+
+        resultsArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+// --- CLIENT-SIDE EXCEL GENERATION (Times New Roman 12pt, Row Height 20, Borders, 0.000 / 0.00 Format) ---
+    async function downloadClientExcel() {
+        if (!latestAnalysisResult) return;
+        const { columns, tableData } = latestAnalysisResult;
+
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('Frequencies', {
+            views: [{}]
+        });
+
+        const thinBorder = {
+            top: { style: 'thin' },
+            left: { style: 'thin' },
+            bottom: { style: 'thin' },
+            right: { style: 'thin' }
+        };
+
+        // Auto-fit column widths with clean minimums
+        worksheet.columns = columns.map((col, idx) => {
+            let maxLen = col.length;
+            const decimals = col.startsWith('Bond Length') ? 3 : 2;
+            tableData.forEach(rowObj => {
+                const v = rowObj[col];
+                const str = (v !== null && v !== undefined)
+                    ? (idx === 0 ? String(v) : Number(v).toFixed(decimals))
+                    : '';
+                if (str.length > maxLen) maxLen = str.length;
+            });
+            const minWidth = idx === 0 ? 28 : 20;
+            return {
+                header: col,
+                key: `col_${idx}`,
+                width: Math.max(minWidth, maxLen + 4)
+            };
+        });
+
+        const headerRow = worksheet.getRow(1);
+        headerRow.height = 20;
+        headerRow.eachCell({ includeEmpty: true }, cell => {
+            cell.font = { name: 'Times New Roman', size: 12, bold: true };
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = thinBorder;
+        });
+
+        tableData.forEach(rowObj => {
+            const values = columns.map((col, idx) => {
+                const val = rowObj[col];
+                if (idx === 0) return val || '';
+                return (val !== null && val !== undefined) ? Number(val) : '';
+            });
+            const row = worksheet.addRow(values);
+            row.height = 20;
+            row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+                cell.font = { name: 'Times New Roman', size: 12 };
+                cell.alignment = {
+                    horizontal: colNumber === 1 ? 'left' : 'center',
+                    vertical: 'middle'
+                };
+                cell.border = thinBorder;
+                if (colNumber > 1 && typeof cell.value === 'number') {
+                    const colName = columns[colNumber - 1];
+                    cell.numFmt = colName.startsWith('Bond Length') ? '0.000' : '0.00';
+                }
+            });
+        });
+
+        // Apply 20 pt to every row across the worksheet
+        worksheet.eachRow(r => { r.height = 20; });
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'Vibrational_Analysis.xlsx';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+        const m1Input = document.getElementById('m1_file_input');
+        if (m1Input) {
+            m1Input.addEventListener('change', function(e) {
+                if (e.target.files.length > 0) {
+                    renderMolecule(e.target.files[0], 'viewer_m1');
+                }
+            });
+        }
+
+        const form = document.getElementById('structuralForm');
+        const submitBtn = document.getElementById('runStructuralBtn');
+
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const origText = submitBtn.textContent;
+            submitBtn.disabled = true;
+            submitBtn.textContent = '⏳ Running Locally...';
+            try {
+                await runClientStructuralAnalysis();
+            } catch (err) {
+                document.getElementById('structural-alerts-area').innerHTML = `
+                    <div style="background-color: #fee2e2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                        <strong>Error:</strong> Failed to run structural analysis (${escapeHtml(err.message)}).
+                    </div>`;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = origText;
+            }
+        });
+    });
+</script>
+{% endblock %}

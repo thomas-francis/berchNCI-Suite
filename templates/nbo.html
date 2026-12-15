@@ -1,0 +1,616 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<!-- ExcelJS for client-side styled multi-sheet .xlsx generation (Times New Roman 12pt, Row Height 20, borders, alignment) -->
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+
+<div style="max-width: 1100px; margin: 0 auto; padding-top: 5px;">
+    <!-- Centered Header -->
+    <div style="text-align: center; margin-bottom: 25px; padding: 0 10px;">
+        <h2 style="color: #1e3a8a; font-size: clamp(1.4rem, 4vw, 1.75rem); font-weight: 800; margin-bottom: 4px;">
+            ⚛️ NBO E(2) Data Extractor
+        </h2>
+        <p style="color: #64748b; font-size: clamp(0.85rem, 2vw, 0.92rem); margin: 0;">
+            Parse and tabulate Natural Bond Orbital donor-acceptor interactions for dimers and multi-unit clusters — processed locally in your browser.
+        </p>
+    </div>
+
+    <!-- Dynamic Alerts Area -->
+    <div id="nbo-alerts-area"></div>
+
+    <form id="nboForm" style="background: #ffffff; padding: clamp(15px, 3vw, 25px); border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);">
+
+        <div style="display: flex; gap: 20px; margin-bottom: 20px; flex-wrap: wrap;">
+            <!-- Top N Input -->
+            <div style="flex: 1; min-width: min(100%, 220px); background: #fafbfc; padding: 18px; border: 1px solid #e2e8f0; border-radius: 10px;">
+                <label style="font-size: 0.88rem; font-weight: 700; color: #1e3a8a; display: block; margin-bottom: 8px;">Top E(2) Values per File:</label>
+                <input type="number" id="topNInput" name="top_n" min="1" max="100" value="1" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem; box-sizing: border-box;">
+                <small style="color: #64748b; font-size: 0.78rem; display: block; margin-top: 6px;">Highest E(2) interactions matching your selected filter.</small>
+            </div>
+
+            <!-- Interaction Filter Panel -->
+            <div style="flex: 2.2; min-width: min(100%, 300px); background: #fafbfc; padding: 18px; border: 1px solid #e2e8f0; border-radius: 10px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                    <label style="font-size: 0.88rem; font-weight: 700; color: #1e3a8a; margin: 0;">Interaction Types to Consider for higher E(2) value extraction:</label>
+                    <div style="display: inline-flex; gap: 12px; font-size: 0.82rem; color: #334155;">
+                        <label style="cursor: pointer; font-weight: 600;">
+                            <input type="radio" name="filter_mode" value="auto" checked onchange="switchFilterMode('auto')"> Auto (All Units)
+                        </label>
+                        <label style="cursor: pointer; font-weight: 600;">
+                            <input type="radio" name="filter_mode" value="custom" onchange="switchFilterMode('custom')"> Specific Units
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Mode 1: Auto (Works for 2, 3, 4, ... N units automatically) -->
+                <div id="auto-filter-panel">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; font-size: 0.85rem; color: #334155;">
+                        <label style="cursor: pointer; background: #ffffff; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; display: flex; align-items: center; gap: 8px;">
+                            <input type="checkbox" class="auto-cb" name="allowed_sections[]" value="ALL_INTER" checked>
+                            <span><strong>All Inter-unit</strong><br><small style="color: #64748b;">from unit X to unit Y (1↔2, 1↔3, 2↔3...)</small></span>
+                        </label>
+                        <label style="cursor: pointer; background: #ffffff; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; display: flex; align-items: center; gap: 8px;">
+                            <input type="checkbox" class="auto-cb" name="allowed_sections[]" value="ALL_INTRA">
+                            <span><strong>All Intra-unit</strong><br><small style="color: #64748b;">within unit 1, 2, 3, 4...</small></span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Mode 2: Specific Unit Pairs (Dynamic generator for N units) -->
+                <div id="custom-filter-panel" style="display: none;">
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+                        <label for="unitCountInput" style="font-size: 0.82rem; font-weight: 600; color: #334155;">Number of Units:</label>
+                        <input type="number" id="unitCountInput" min="2" max="10" value="3" oninput="buildCustomUnitCheckboxes()" style="width: 65px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem;">
+                        <button type="button" onclick="selectCustomGroup('inter')" style="padding: 4px 9px; font-size: 0.76rem; background: #e0e7ff; border: 1px solid #c7d2fe; border-radius: 4px; color: #1e3a8a; font-weight: 600; cursor: pointer;">All Inter</button>
+                        <button type="button" onclick="selectCustomGroup('intra')" style="padding: 4px 9px; font-size: 0.76rem; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; color: #334155; font-weight: 600; cursor: pointer;">All Intra</button>
+                        <button type="button" onclick="selectCustomGroup('none')" style="padding: 4px 9px; font-size: 0.76rem; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; color: #64748b; font-weight: 600; cursor: pointer;">Clear</button>
+                    </div>
+                    <div id="custom-unit-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 8px; max-height: 180px; overflow-y: auto; padding: 10px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; color: #334155;"></div>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-bottom: 20px; padding: 18px; border: 1px solid #e2e8f0; background: #fafbfc; border-radius: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px;">
+                <label style="font-size: 0.88rem; font-weight: 700; color: #1e3a8a; margin: 0;">Upload NBO Log Files (.log, .out):</label>
+                <button type="button" id="clearFilesBtn" onclick="clearSelectedFiles()" style="display: none; padding: 3px 10px; font-size: 0.76rem; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 5px; color: #475569; font-weight: 600; cursor: pointer;">Clear Files</button>
+            </div>
+            <input type="file" id="nboFileInput" name="nbo_files[]" accept=".log,.out" multiple required style="font-size: 0.88rem; color: #475569; width: 100%; box-sizing: border-box;">
+            <small style="color: #64748b; font-size: 0.78rem; display: block; margin-top: 5px;">(You can select multiple files at once — files stay on your device so you can adjust filters and re-run locally)</small>
+            <!-- Persistent list of selected filenames -->
+            <div id="selectedFilesList" style="display: none; margin-top: 10px; flex-wrap: wrap; gap: 6px;"></div>
+        </div>
+
+        <button type="submit" id="extractBtn" style="background-color: #1e3a8a; color: white; padding: 10px 22px; border: none; font-size: 0.9rem; font-weight: 600; border-radius: 8px; cursor: pointer; transition: background 0.2s; width: 100%; max-width: 250px;">Extract NBO Data</button>
+    </form>
+
+    <!-- Dynamic Results Area -->
+    <div id="nbo-results-area"></div>
+</div>
+
+<!-- Client-Side Processing: NBO E(2) Parser & Multi-Sheet ExcelJS Export -->
+<script>
+    let latestNboResult = null;
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function stripExtension(filename) {
+        const idx = filename.lastIndexOf('.');
+        return idx > 0 ? filename.slice(0, idx) : filename;
+    }
+
+    function sanitizeSheetName(name, usedNames) {
+        let clean = name.replace(/[\\/*?:[\]]/g, '_').trim();
+        if (!clean) clean = 'Sheet';
+        if (clean.length > 31) clean = clean.slice(0, 31);
+
+        let candidate = clean;
+        let counter = 2;
+        while (usedNames.has(candidate.toLowerCase())) {
+            const suffix = `_${counter++}`;
+            candidate = clean.slice(0, 31 - suffix.length) + suffix;
+        }
+        usedNames.add(candidate.toLowerCase());
+        return candidate;
+    }
+
+    function buildCustomUnitCheckboxes() {
+        const countInput = document.getElementById('unitCountInput');
+        let n = parseInt(countInput.value, 10);
+        if (Number.isNaN(n) || n < 2) n = 2;
+        if (n > 10) n = 10;
+
+        const grid = document.getElementById('custom-unit-grid');
+        const isCustomActive = document.querySelector('input[name="filter_mode"]:checked').value === 'custom';
+        let html = '';
+
+        // Inter-unit combinations (checked by default)
+        for (let i = 1; i <= n; i++) {
+            for (let j = 1; j <= n; j++) {
+                if (i !== j) {
+                    const val = `from unit ${i} to unit ${j}`;
+                    html += `<label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
+                        <input type="checkbox" class="custom-cb custom-inter" name="allowed_sections[]" value="${val}" checked ${isCustomActive ? '' : 'disabled'}> ${val}
+                    </label>`;
+                }
+            }
+        }
+
+        // Intra-unit combinations (unchecked by default)
+        for (let i = 1; i <= n; i++) {
+            const val = `within unit ${i}`;
+            html += `<label style="cursor: pointer; display: flex; align-items: center; gap: 5px; color: #64748b;">
+                <input type="checkbox" class="custom-cb custom-intra" name="allowed_sections[]" value="${val}" ${isCustomActive ? '' : 'disabled'}> ${val}
+            </label>`;
+        }
+
+        grid.innerHTML = html;
+    }
+
+    function switchFilterMode(mode) {
+        const autoPanel = document.getElementById('auto-filter-panel');
+        const customPanel = document.getElementById('custom-filter-panel');
+        const autoCbs = document.querySelectorAll('.auto-cb');
+        const customCbs = document.querySelectorAll('.custom-cb');
+
+        if (mode === 'auto') {
+            autoPanel.style.display = 'block';
+            customPanel.style.display = 'none';
+            autoCbs.forEach(cb => cb.disabled = false);
+            customCbs.forEach(cb => cb.disabled = true);
+        } else {
+            autoPanel.style.display = 'none';
+            customPanel.style.display = 'block';
+            autoCbs.forEach(cb => cb.disabled = true);
+            customCbs.forEach(cb => cb.disabled = false);
+        }
+    }
+
+    function selectCustomGroup(group) {
+        document.querySelectorAll('.custom-cb').forEach(cb => {
+            if (group === 'inter') cb.checked = cb.classList.contains('custom-inter');
+            else if (group === 'intra') cb.checked = cb.classList.contains('custom-intra');
+            else cb.checked = false;
+        });
+    }
+
+    function updateSelectedFilesDisplay() {
+        const fileInput = document.getElementById('nboFileInput');
+        const listDiv = document.getElementById('selectedFilesList');
+        const clearBtn = document.getElementById('clearFilesBtn');
+        const files = Array.from(fileInput.files);
+
+        if (files.length === 0) {
+            listDiv.style.display = 'none';
+            listDiv.innerHTML = '';
+            clearBtn.style.display = 'none';
+            return;
+        }
+
+        clearBtn.style.display = 'inline-block';
+        listDiv.style.display = 'flex';
+        listDiv.innerHTML = files.map(f =>
+            `<span style="background: #e0e7ff; color: #1e3a8a; font-size: 0.78rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; border: 1px solid #c7d2fe;">📄 ${escapeHtml(f.name)}</span>`
+        ).join('');
+    }
+
+    function clearSelectedFiles() {
+        const fileInput = document.getElementById('nboFileInput');
+        fileInput.value = '';
+        updateSelectedFilesDisplay();
+    }
+
+    function renderAlerts(errors, fileErrors, warnings) {
+        const alertsArea = document.getElementById('nbo-alerts-area');
+        let html = '';
+
+        if (errors.length > 0) {
+            html += `
+                <div style="background-color: #fee2e2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <ul style="margin: 0; padding-left: 20px;">
+                        ${errors.map(e => `<li>${escapeHtml(e)}</li>`).join('')}
+                    </ul>
+                </div>`;
+        }
+
+        if (fileErrors.length > 0) {
+            html += `
+                <div style="background-color: #fee2e2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <strong>File Processing Errors:</strong>
+                    <ul style="margin: 4px 0 0 0; padding-left: 20px;">
+                        ${fileErrors.map(err => `<li>${escapeHtml(err)}</li>`).join('')}
+                    </ul>
+                </div>`;
+        }
+
+        if (warnings.length > 0) {
+            html += `
+                <div style="background-color: #fef3c7; border: 1px solid #fde68a; color: #92400e; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <strong>⚠️ Warnings:</strong>
+                    <ul style="margin: 4px 0 0 0; padding-left: 20px;">
+                        ${warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}
+                    </ul>
+                </div>`;
+        }
+
+        alertsArea.innerHTML = html;
+    }
+
+    function formatOrbitalString(raw) {
+        return raw
+            .replace(/^\d+\.\s*/, '')
+            .replace(/\s+/g, ' ')
+            .replace(/\(\s+/g, '(')
+            .replace(/\s+\)/g, ')')
+            .replace(/\s*-\s*/g, '-')
+            .trim();
+    }
+
+    function isSectionAllowed(sectionName, allowedSet) {
+        if (!sectionName) return false;
+        const lower = sectionName.toLowerCase();
+        if (allowedSet.has('ALL_INTER') && lower.startsWith('from unit ')) return true;
+        if (allowedSet.has('ALL_INTRA') && lower.startsWith('within unit ')) return true;
+        return allowedSet.has(lower);
+    }
+
+    // --- CLIENT-SIDE NBO E(2) PARSER (Resilient Header Detection, Excludes RY* Orbitals) ---
+    function parseNboLog(text, systemName, allowedSet) {
+        const lines = text.split(/\r?\n/);
+        let foundNboBlock = false;
+        let inNboBlock = false;
+        let currentSection = '';
+        let allInteractions = [];
+        let filteredInteractions = [];
+
+        const headerRegex = /second[\s-]+order\s+perturbation\s+theory/i;
+        const sectionWithinRegex = /^\s*within\s+unit\s+(\d+)/i;
+        const sectionFromToRegex = /^\s*from\s+unit\s+(\d+)\s+to\s+unit\s+(\d+)/i;
+        const entryRegex = /^\s*(\d+\.\s+.+?)\s+(?:\/\s*)?(\d+\.\s+.+?)\s+([-+]?\d+\.\d+)\s+([-+]?\d+\.\d+)\s+([-+]?\d+\.\d+)\s*$/;
+
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            const lowerLine = line.toLowerCase();
+
+            // Primary trigger: Second Order Perturbation Theory title (any case/spacing/hyphen)
+            if (headerRegex.test(line)) {
+                foundNboBlock = true;
+                inNboBlock = true;
+                currentSection = '';
+                allInteractions = [];
+                filteredInteractions = []; // Keep the final NBO block if multiple exist
+                continue;
+            }
+
+            // Fallback trigger: Table column header if title line was wrapped or worded differently
+            if (!inNboBlock && lowerLine.includes('donor nbo') && lowerLine.includes('acceptor nbo')) {
+                foundNboBlock = true;
+                inNboBlock = true;
+                currentSection = '';
+                allInteractions = [];
+                filteredInteractions = [];
+                continue;
+            }
+
+            if (!inNboBlock) continue;
+
+            if (
+                lowerLine.includes('natural bond orbitals (summary):') ||
+                lowerLine.includes('natural localized molecular orbital') ||
+                (lowerLine.includes('natural bond orbital analysis') && allInteractions.length > 0)
+            ) {
+                inNboBlock = false;
+                continue;
+            }
+
+            const withinMatch = line.match(sectionWithinRegex);
+            if (withinMatch) {
+                currentSection = `within unit ${withinMatch[1]}`;
+                continue;
+            }
+
+            const fromToMatch = line.match(sectionFromToRegex);
+            if (fromToMatch) {
+                currentSection = `from unit ${fromToMatch[1]} to unit ${fromToMatch[2]}`;
+                continue;
+            }
+
+            if (!currentSection) continue;
+
+            const match = line.match(entryRegex);
+            if (match) {
+                const e2 = parseFloat(match[3]);
+                const ejEi = parseFloat(match[4]);
+                const fij = parseFloat(match[5]);
+                if (!Number.isNaN(e2) && !Number.isNaN(ejEi) && !Number.isNaN(fij)) {
+                    const donor = formatOrbitalString(match[1]);
+                    const acceptor = formatOrbitalString(match[2]);
+
+                    // Skip any interaction involving RY* orbitals
+                    if (/RY\*/i.test(donor) || /RY\*/i.test(acceptor)) continue;
+
+                    const entry = {
+                        system: systemName,
+                        section: currentSection,
+                        donor,
+                        acceptor,
+                        e2,
+                        ejEi,
+                        fij
+                    };
+                    // Keep all non-RY* interactions in original log order for the per-file sheet
+                    allInteractions.push(entry);
+                    // Apply filter for higher E(2) extraction
+                    if (isSectionAllowed(currentSection, allowedSet)) {
+                        filteredInteractions.push(entry);
+                    }
+                }
+            }
+        }
+
+        return { foundNboBlock, allInteractions, filteredInteractions };
+    }
+
+    async function runClientNboAnalysis() {
+        const resultsArea = document.getElementById('nbo-results-area');
+        const fileInput = document.getElementById('nboFileInput');
+        const files = Array.from(fileInput.files || []);
+
+        if (files.length === 0) {
+            renderAlerts(['Please select at least one NBO log file.'], [], []);
+            resultsArea.innerHTML = '';
+            latestNboResult = null;
+            return;
+        }
+
+        let topN = parseInt(document.getElementById('topNInput').value, 10);
+        if (Number.isNaN(topN) || topN < 1) topN = 1;
+        if (topN > 100) topN = 100;
+
+        const filterMode = document.querySelector('input[name="filter_mode"]:checked').value;
+        const selector = filterMode === 'auto' ? '.auto-cb:checked' : '.custom-cb:checked';
+        const allowedList = Array.from(document.querySelectorAll(selector)).map(cb => cb.value);
+
+        if (allowedList.length === 0) {
+            renderAlerts(['Please select at least one interaction type filter.'], [], []);
+            resultsArea.innerHTML = '';
+            latestNboResult = null;
+            return;
+        }
+
+        const allowedSet = new Set(allowedList.map(v => (v === 'ALL_INTER' || v === 'ALL_INTRA') ? v : v.toLowerCase()));
+        const fileErrors = [];
+        const warnings = [];
+        const summaryRows = [];
+        const perFileSheets = [];
+
+        for (const file of files) {
+            const systemName = stripExtension(file.name);
+            try {
+                const text = await file.text();
+                const { foundNboBlock, allInteractions, filteredInteractions } = parseNboLog(text, systemName, allowedSet);
+
+                if (!foundNboBlock) {
+                    fileErrors.push(`No NBO Second-Order Perturbation Theory section found in ${file.name}.`);
+                    continue;
+                }
+
+                if (allInteractions.length > 0) {
+                    perFileSheets.push({ systemName, rows: allInteractions });
+                }
+
+                if (filteredInteractions.length === 0) {
+                    warnings.push(`No matching NBO interactions found in ${file.name} for the selected unit filter.`);
+                    continue;
+                }
+
+                filteredInteractions.sort((a, b) => b.e2 - a.e2);
+                summaryRows.push(...filteredInteractions.slice(0, topN));
+            } catch (err) {
+                fileErrors.push(`Error reading ${file.name}: ${err.message}`);
+            }
+        }
+
+        if (summaryRows.length === 0) {
+            renderAlerts(['No NBO interactions matched your criteria across the uploaded files.'], fileErrors, warnings);
+            resultsArea.innerHTML = '';
+            latestNboResult = null;
+            return;
+        }
+
+        latestNboResult = { topN, summaryRows, perFileSheets };
+        renderAlerts([], fileErrors, warnings);
+        renderNboResultsTable(summaryRows);
+    }
+
+    function renderNboResultsTable(summaryRows) {
+        const resultsArea = document.getElementById('nbo-results-area');
+        const bodyRows = summaryRows.map(row => `
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="text-align: left; padding-left: 14px;">${escapeHtml(row.system)}</td>
+                <td style="text-align: left;">${escapeHtml(row.section)}</td>
+                <td style="text-align: left;">${escapeHtml(row.donor)}</td>
+                <td style="text-align: left;">${escapeHtml(row.acceptor)}</td>
+                <td>${row.e2.toFixed(2)}</td>
+                <td>${row.ejEi.toFixed(2)}</td>
+                <td style="padding-right: 14px;">${row.fij.toFixed(3)}</td>
+            </tr>
+        `).join('');
+
+        resultsArea.innerHTML = `
+            <hr style="margin: 35px 0; border: none; border-top: 1px solid #e2e8f0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 10px;">
+                <h3 style="color: #1e3a8a; font-size: 1.25rem; font-weight: 800; margin: 0;">Summary: Top Interactions Across All Files</h3>
+                <button type="button" onclick="downloadNboExcel()" style="background-color: #059669; color: white; border: none; padding: 8px 16px; font-weight: 600; font-size: 0.85rem; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);">
+                    📥 Download NBO Report (.xlsx)
+                </button>
+            </div>
+            <p style="color: #64748b; font-size: 0.85rem; margin-top: 0; margin-bottom: 15px;"><em>(Download the Excel file to view the full data for each individual file)</em></p>
+            <div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; -webkit-overflow-scrolling: touch;">
+                <table border="0" cellpadding="10" cellspacing="0" style="width: 100%; border-collapse: collapse; text-align: center; white-space: nowrap; font-size: 0.85rem;">
+                    <thead>
+                        <tr style="background-color: #1e3a8a; color: white; font-weight: 600;">
+                            <th style="padding: 10px 14px; text-align: left;">System</th>
+                            <th style="text-align: left;">Interaction Section</th>
+                            <th style="text-align: left;">Donor NBO (i)</th>
+                            <th style="text-align: left;">Acceptor NBO (j)</th>
+                            <th>E(2) kcal/mol</th>
+                            <th>E(j)-E(i) a.u.</th>
+                            <th style="padding-right: 14px;">F(i,j) a.u.</th>
+                        </tr>
+                    </thead>
+                    <tbody>${bodyRows}</tbody>
+                </table>
+            </div>`;
+
+        resultsArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    // --- CLIENT-SIDE MULTI-SHEET EXCEL GENERATION (Times New Roman 12pt, Row Height 20, Inline Section Headings) ---
+    async function downloadNboExcel() {
+        if (!latestNboResult) return;
+        const { topN, summaryRows, perFileSheets } = latestNboResult;
+
+        const workbook = new ExcelJS.Workbook();
+        const usedSheetNames = new Set();
+        const thinBorder = {
+            top: { style: 'thin' },
+            left: { style: 'thin' },
+            bottom: { style: 'thin' },
+            right: { style: 'thin' }
+        };
+
+        // --- SHEET 1: Top N Interactions (Filtered Summary, 7 columns) ---
+        const wsSummary = workbook.addWorksheet(
+            sanitizeSheetName(`Top ${topN} Interactions`, usedSheetNames),
+            { views: [{}] }
+        );
+        wsSummary.columns = [
+            { header: 'System', width: 22 },
+            { header: 'Interaction Section', width: 24 },
+            { header: 'Donor NBO (i)', width: 24 },
+            { header: 'Acceptor NBO (j)', width: 24 },
+            { header: 'E(2) kcal/mol', width: 16 },
+            { header: 'E(j)-E(i) a.u.', width: 16 },
+            { header: 'F(i,j) a.u.', width: 14 }
+        ];
+
+        const sumHeader = wsSummary.getRow(1);
+        sumHeader.height = 20;
+        sumHeader.eachCell({ includeEmpty: true }, cell => {
+            cell.font = { name: 'Times New Roman', size: 12, bold: true };
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            cell.border = thinBorder;
+        });
+
+        summaryRows.forEach(r => {
+            const row = wsSummary.addRow([r.system, r.section, r.donor, r.acceptor, r.e2, r.ejEi, r.fij]);
+            row.height = 20;
+            row.eachCell({ includeEmpty: true }, (cell, colNum) => {
+                cell.font = { name: 'Times New Roman', size: 12 };
+                cell.alignment = { horizontal: colNum <= 4 ? 'left' : 'center', vertical: 'middle' };
+                cell.border = thinBorder;
+                if (colNum === 5 || colNum === 6) cell.numFmt = '0.00';
+                else if (colNum === 7) cell.numFmt = '0.000';
+            });
+        });
+        wsSummary.eachRow(r => { r.height = 20; });
+
+        // --- PER-FILE SHEETS: 5 columns with inline bold section headings (no Interaction Section column) ---
+        perFileSheets.forEach(sheet => {
+            const ws = workbook.addWorksheet(
+                sanitizeSheetName(sheet.systemName, usedSheetNames),
+                { views: [{}] }
+            );
+            ws.columns = [
+                { header: 'Donor NBO (i)', width: 24 },
+                { header: 'Acceptor NBO (j)', width: 24 },
+                { header: 'E(2) kcal/mol', width: 16 },
+                { header: 'E(j)-E(i) a.u.', width: 16 },
+                { header: 'F(i,j) a.u.', width: 14 }
+            ];
+
+            const headerRow = ws.getRow(1);
+            headerRow.height = 20;
+            headerRow.eachCell({ includeEmpty: true }, cell => {
+                cell.font = { name: 'Times New Roman', size: 12, bold: true };
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                cell.border = thinBorder;
+            });
+
+            let lastSection = null;
+            sheet.rows.forEach(r => {
+                // Insert inline bold heading row whenever interaction section changes
+                if (r.section !== lastSection) {
+                    lastSection = r.section;
+                    const secRow = ws.addRow([r.section, '', '', '', '']);
+                    secRow.height = 20;
+                    secRow.eachCell({ includeEmpty: true }, cell => {
+                        cell.font = { name: 'Times New Roman', size: 12, bold: true };
+                        cell.alignment = { horizontal: 'left', vertical: 'middle' };
+                        cell.border = thinBorder;
+                    });
+                }
+
+                const row = ws.addRow([r.donor, r.acceptor, r.e2, r.ejEi, r.fij]);
+                row.height = 20;
+                row.eachCell({ includeEmpty: true }, (cell, colNum) => {
+                    cell.font = { name: 'Times New Roman', size: 12 };
+                    cell.alignment = { horizontal: colNum <= 2 ? 'left' : 'center', vertical: 'middle' };
+                    cell.border = thinBorder;
+                    if (colNum === 3 || colNum === 4) cell.numFmt = '0.00';
+                    else if (colNum === 5) cell.numFmt = '0.000';
+                });
+            });
+
+            ws.eachRow(r => { r.height = 20; });
+        });
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'NBO_Batch_Results.xlsx';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        buildCustomUnitCheckboxes();
+
+        const fileInput = document.getElementById('nboFileInput');
+        const form = document.getElementById('nboForm');
+        const extractBtn = document.getElementById('extractBtn');
+
+        fileInput.addEventListener('change', updateSelectedFilesDisplay);
+
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const origText = extractBtn.textContent;
+            extractBtn.disabled = true;
+            extractBtn.textContent = '⏳ Running Locally...';
+
+            try {
+                await runClientNboAnalysis();
+            } catch (err) {
+                renderAlerts([`Failed to extract NBO data (${err.message}).`], [], []);
+            } finally {
+                extractBtn.disabled = false;
+                extractBtn.textContent = origText;
+            }
+        });
+    });
+</script>
+{% endblock %}

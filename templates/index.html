@@ -1,0 +1,253 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="dashboard-hero">
+    <div class="hero-badge">CTCC Research Suite</div>
+    <h1 class="compchem-highlight">BerchNCI 1.0</h1>
+    <p class="suite-subtitle">Advanced Computational Chemistry Data Extraction & Analysis Suite</p>
+    <p class="suite-description">
+        Automated parsing, structural visualization, and thermodynamic property extraction pipelines for Gaussian, ORCA, and Multiwfn outputs.
+    </p>
+</div>
+
+<!-- Compact 6-Tool Grid -->
+<div class="tools-grid">
+    <a href="{{ url_for('interaction') }}" class="tool-card">
+        <div class="tool-icon">🔬</div>
+        <div class="tool-info">
+            <h3>Interaction Energy</h3>
+            <p>Extract the interaction energies and find the lowest energy system (BSSE calculated files can also use).</p>
+        </div>
+        <span class="card-action">Launch &rarr;</span>
+    </a>
+
+    <a href="{{ url_for('led') }}" class="tool-card">
+        <div class="tool-icon">📊</div>
+        <div class="tool-info">
+            <h3>LED Parser</h3>
+            <p>Local Energy Decomposition analysis for pairwise contributions.</p>
+        </div>
+        <span class="card-action">Launch &rarr;</span>
+    </a>
+
+    <a href="{{ url_for('qtaim') }}" class="tool-card">
+        <div class="tool-icon">⭕</div>
+        <div class="tool-info">
+            <h3>QTAIM Properties</h3>
+            <p>Tabulate topological properties at bond critical points.</p>
+        </div>
+        <span class="card-action">Launch &rarr;</span>
+    </a>
+
+    <a href="{{ url_for('nbo') }}" class="tool-card">
+        <div class="tool-icon">⚛️</div>
+        <div class="tool-info">
+            <h3>NBO E(2) Extractor</h3>
+            <p>Analyze delocalisation of electrons and second-order perturbation energies.</p>
+        </div>
+        <span class="card-action">Launch &rarr;</span>
+    </a>
+
+    <a href="{{ url_for('structural') }}" class="tool-card">
+        <div class="tool-icon">📏</div>
+        <div class="tool-info">
+            <h3>Structural & Vibrational</h3>
+            <p>Track bond lengths and frequency shifts.</p>
+        </div>
+        <span class="card-action">Launch &rarr;</span>
+    </a>
+    <a href="{{ url_for('cvb') }}" class="tool-card">
+        <div class="tool-icon">📈</div>
+        <div class="tool-info">
+            <h3>CVB Index Calculator</h3>
+            <p>Calculate Core-Valence Bifurcation index from wavefunctions.</p>
+        </div>
+        <span class="card-action">Launch &rarr;</span>
+    </a>
+    <a href="{{ url_for('visualizer') }}" class="tool-card">
+        <div class="tool-icon">📸</div>
+        <div class="tool-info">
+      		<h3>High-Res Labeled Molecule Exporter</h3>
+        	<p>Batch export high-resolution labeled 3D structures from Gaussian (.log/.out), ORCA (.out), or .xyz Files or PubChem.</p>
+    </div>
+    <span class="card-action">Launch →</span>
+    </a>
+</div>
+
+<!-- Compact, Full-White, & Responsive Dashboard Styling -->
+<style>
+    body {
+        background-color: #ffffff !important;
+    }
+
+    .content-container {
+        background-color: #ffffff !important;
+        box-shadow: none !important;
+        border: none !important;
+        padding: 20px 0 !important;
+        max-width: 1200px !important;
+        margin: 20px auto !important;
+    }
+
+    .dashboard-hero {
+        text-align: center;
+        max-width: 750px;
+        margin: 0 auto 40px auto;
+        padding: 0 15px;
+    }
+
+    .hero-badge {
+        display: inline-block;
+        background-color: #f1f5f9;
+        color: #1e3a8a;
+        font-weight: 600;
+        font-size: 0.8rem;
+        padding: 5px 12px;
+        border-radius: 20px;
+        margin-bottom: 12px;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+    }
+
+    .compchem-highlight {
+        font-size: 3.8rem;
+        font-weight: 900;
+        background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        line-height: 1.1;
+        margin: 0;
+        letter-spacing: -1px;
+    }
+
+    .suite-subtitle {
+        font-size: 1.3rem;
+        font-weight: 600;
+        color: #334155;
+        margin-top: 8px;
+        margin-bottom: 10px;
+    }
+
+    .suite-description {
+        font-size: 0.95rem;
+        color: #64748b;
+        line-height: 1.5;
+        margin: 0 auto;
+    }
+
+    .tools-grid {
+        display: grid;
+        /* Updated to use a smart minimum width to prevent overflow before breakpoint */
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+        gap: 16px;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 0 15px;
+    }
+
+    .tool-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 18px 20px;
+        text-decoration: none;
+        color: inherit;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.01);
+        transition: all 0.2s ease-in-out;
+        display: flex;
+        align-items: center;
+        gap: 15px;
+    }
+
+    .tool-card:hover {
+        transform: translateY(-2px);
+        border-color: #3b82f6;
+        box-shadow: 0 6px 12px rgba(30, 58, 138, 0.08);
+        background-color: #fafbfc;
+    }
+
+    .tool-icon {
+        font-size: 2rem;
+        flex-shrink: 0;
+        background: #f8fafc;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #f1f5f9;
+    }
+
+    .tool-info {
+        flex: 1;
+    }
+
+    .tool-card h3 {
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: #1e3a8a;
+        margin: 0 0 4px 0;
+    }
+
+    .tool-card p {
+        font-size: 0.85rem;
+        color: #64748b;
+        line-height: 1.4;
+        margin: 0;
+    }
+
+    .card-action {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #2563eb;
+        white-space: nowrap;
+        opacity: 0.8;
+        transition: opacity 0.2s;
+    }
+
+    .tool-card:hover .card-action {
+        opacity: 1;
+    }
+
+    /* --- MOBILE RESPONSIVENESS --- */
+    @media (max-width: 768px) {
+        .dashboard-hero {
+            margin-bottom: 25px;
+        }
+
+        .compchem-highlight {
+            font-size: 2.4rem; /* Scaled down for mobile */
+            letter-spacing: -0.5px;
+        }
+
+        .suite-subtitle {
+            font-size: 1.1rem;
+        }
+
+        .suite-description {
+            font-size: 0.9rem;
+            padding: 0 10px;
+        }
+
+        .tools-grid {
+            grid-template-columns: 1fr; /* Force 1 column on mobile */
+            gap: 12px;
+        }
+
+        .tool-card {
+            padding: 15px; /* Tighter padding */
+            gap: 12px;
+        }
+
+        .tool-icon {
+            font-size: 1.6rem; /* Slightly smaller icons */
+            padding: 8px;
+        }
+
+        .tool-card h3 {
+            font-size: 1rem;
+        }
+
+        .tool-card p {
+            font-size: 0.8rem;
+        }
+    }
+</style>
+{% endblock %}

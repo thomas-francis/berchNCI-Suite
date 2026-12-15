@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BerchNCI Suite</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/3dmol@2.4.2/build/3Dmol-min.js"></script>
+    <style>
+        /* Professional Academic Header */
+        .academic-navbar {
+            background-color: #1e3a8a;
+            color: #ffffff;
+            border-bottom: 3px solid #3b82f6;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+        
+        .nav-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.9rem 20px;
+        }
+        
+        .nav-brand {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: #ffffff;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            letter-spacing: 0.5px;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+        
+        .brand-badge {
+            background-color: #3b82f6;
+            color: #ffffff;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .nav-links {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        
+        /* Distinct Font & Style for Header Tabs */
+        .nav-link {
+            font-family: 'SF Mono', Consolas, Monaco, 'Andale Mono', monospace;
+            text-transform: uppercase;
+            font-size: 0.78rem;
+            letter-spacing: 0.8px;
+            color: #cbd5e1;
+            text-decoration: none;
+            font-weight: 600;
+            padding: 6px 10px;
+            border-radius: 4px;
+            transition: all 0.2s ease;
+        }
+        
+        .nav-link:hover, .nav-link.active {
+            color: #ffffff;
+            background-color: rgba(255, 255, 255, 0.12);
+        }
+
+        /* Mobile Hamburger Toggle Button (Hidden on Desktop) */
+        .nav-toggle {
+            display: none;
+            background: none;
+            border: none;
+            color: #ffffff;
+            font-size: 1.5rem;
+            cursor: pointer;
+            padding: 4px 8px;
+        }
+
+        /* Responsive Breakpoint for Mobile Devices */
+        @media (max-width: 900px) {
+            .nav-toggle {
+                display: block;
+            }
+            .nav-links {
+                display: none;
+                flex-direction: column;
+                width: 100%;
+                background-color: #1e3a8a;
+                position: absolute;
+                top: 100%;
+                left: 0;
+                padding: 15px 20px;
+                box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
+                border-bottom: 2px solid #3b82f6;
+                gap: 10px;
+            }
+            .nav-links.active {
+                display: flex;
+            }
+            .nav-link {
+                padding: 10px 12px;
+                width: 100%;
+                box-sizing: border-box;
+            }
+        }
+
+        /* Tighten Content Container Spacing */
+        .content-container {
+            max-width: 1200px;
+            margin: 10px auto 20px auto;
+            padding: 0 20px;
+        }
+
+        /* Clean Footer Styling */
+        .footer-text {
+            text-align: center;
+            color: #64748b;
+            font-size: 0.85rem;
+            margin-top: 60px;
+            padding: 30px 20px;
+            border-top: 1px solid #e2e8f0;
+            background-color: #ffffff;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body style="background-color: #ffffff; color: #1e293b; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; margin: 0; padding: 0;">
+    
+    <nav class="academic-navbar">
+        <div class="nav-container">
+            <a href="{{ url_for('home') }}" class="nav-brand">
+                <span>BerchNCI Suite</span>
+                <span class="brand-badge">CTCC</span>
+            </a>
+            
+            <!-- Mobile Menu Toggle Button -->
+            <button class="nav-toggle" id="navToggle" aria-label="Toggle navigation menu">
+                ☰
+            </button>
+
+            <div class="nav-links" id="navLinks">
+                <a href="{{ url_for('interaction') }}" class="nav-link {% if 'interaction' in request.path %}active{% endif %}">Interaction</a>
+                <a href="{{ url_for('led') }}" class="nav-link {% if 'led' in request.path %}active{% endif %}">LED</a>
+                <a href="{{ url_for('qtaim') }}" class="nav-link {% if 'qtaim' in request.path %}active{% endif %}">QTAIM</a>
+                <a href="{{ url_for('nbo') }}" class="nav-link {% if 'nbo' in request.path %}active{% endif %}">NBO</a>
+                <a href="{{ url_for('structural') }}" class="nav-link {% if 'structural' in request.path %}active{% endif %}">Structural</a>
+                <a href="{{ url_for('cvb') }}" class="nav-link {% if 'cvb' in request.path %}active{% endif %}">CVB</a>
+                <a href="{{ url_for('visualizer') }}" class="nav-link {% if 'visualizer' in request.path %}active{% endif %}">Visualizer</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="content-container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer-text">
+        <strong>Developed by:</strong> Francis Thomas &amp; Dr. Renjith Thomas <br> 
+        <strong>Research Group:</strong> Centre for Theoretical and Computational Chemistry (CTCC) <br> 
+        <strong>Institutions:</strong> St. Dominic's College, Kanjirapally &amp; St. Berchmans College, Changanassery <br> 
+        Automated tools for parsing outputs from Gaussian, ORCA, and Multiwfn.
+    </footer>
+
+    <!-- Mobile Menu Toggle Script -->
+    <script>
+        const navToggle = document.getElementById('navToggle');
+        const navLinks = document.getElementById('navLinks');
+
+        navToggle.addEventListener('click', () => {
+            navLinks.classList.toggle('active');
+        });
+
+        // Close menu automatically when a link is clicked on mobile
+        document.querySelectorAll('.nav-link').forEach(link => {
+            link.addEventListener('click', () => {
+                navLinks.classList.remove('active');
+            });
+        });
+    </script>
+
+</body>
+</html>
